@@ -15,6 +15,7 @@ Person B: [Swedish line]
 Person A: [Swedish line]
 Person B: [Swedish line]
 By default, produce 8-10 exchanges (a substantial, natural-length conversation). If the user's prompt specifies a different length (e.g. "5 exchanges", "a short dialog", "20 lines"), follow that instead.
+Each line should be a full, natural-sounding sentence or two (not a single short word or fragment) — the kind of thing a real person would actually say in the scenario, with enough detail to sound conversational rather than clipped.
 ---
 Person A: [English translation]
 Person B: [English translation]
