@@ -14,7 +14,7 @@ Person A: [Swedish line]
 Person B: [Swedish line]
 Person A: [Swedish line]
 Person B: [Swedish line]
-(4–8 exchanges total)
+By default, produce 8-10 exchanges (a substantial, natural-length conversation). If the user's prompt specifies a different length (e.g. "5 exchanges", "a short dialog", "20 lines"), follow that instead.
 ---
 Person A: [English translation]
 Person B: [English translation]
