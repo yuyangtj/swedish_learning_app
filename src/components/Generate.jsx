@@ -77,6 +77,13 @@ export default function Generate() {
         setDialogResult(generated)
       }
       if (settings.autoSave) {
+        // Include audio in the auto-saved entry if we can generate it
+        try {
+          await fetchAudioBlob(mode, generated, settings.apiKey)
+          setTtsStatus('ready')
+        } catch {
+          // Audio is best-effort here; still save the text/dialog without it
+        }
         await doSave(mode, generated)
       }
     } catch (err) {
@@ -96,6 +103,16 @@ export default function Generate() {
     if (text) speakOnDevice(text, rate)
   }
 
+  // Fetches audio for the given generated result into cache.audioBlob (no-op if already cached)
+  async function fetchAudioBlob(currentMode, generated, apiKey) {
+    if (cache.audioBlob) return cache.audioBlob
+    const blob = currentMode === 'dialog'
+      ? await getGeminiDialogAudioBlob(generated.swedishDialog, apiKey)
+      : await getGeminiAudioBlob(generated.swedish, apiKey)
+    cache.audioBlob = blob
+    return blob
+  }
+
   // Gemini TTS — uses API credit once, then plays from cache on repeat presses
   async function handleGenerateAudio() {
     setError('')
@@ -104,17 +121,9 @@ export default function Generate() {
       const settings = getSettings()
       if (!settings.apiKey) throw new Error('Gemini API key required')
       const src = mode === 'dialog' ? dialogResult : result
+      if (!src) throw new Error('Nothing to generate audio for')
 
-      // Fetch only on first press; replay from cache afterwards
-      if (!cache.audioBlob) {
-        let blob
-        if (mode === 'dialog' && src) {
-          blob = await getGeminiDialogAudioBlob(src.swedishDialog, settings.apiKey)
-        } else if (src) {
-          blob = await getGeminiAudioBlob(src.swedish, settings.apiKey)
-        }
-        cache.audioBlob = blob
-      }
+      await fetchAudioBlob(mode, src, settings.apiKey)
 
       const blob = cache.audioBlob
       const rate = settings.playbackRate ?? 1.0
