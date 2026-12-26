@@ -3,16 +3,22 @@ import { getWords, addWord, deleteWord, updateWordSrs, updateWord, updateWordAud
 import { speakOnDevice, speakOnDevicePromise, getGeminiAudioBlob, getGeminiDialogAudioBlob } from '../lib/tts.js'
 import { getSettings, getStreak, recordReview } from '../lib/storage.js'
 import { isDue, sortBySrs, srsLabel, levelLabel, daysUntilDue, SRS_MAX_LEVEL } from '../lib/srs.js'
-import { Play, Volume2, Square, Trash2, ThumbsUp, RotateCcw, Eye, ArrowLeft, Check, Search, X, Flame, Pencil, ListMusic, SkipBack, SkipForward, Pause } from 'lucide-react'
+import { reviewRequested, leaveReview, offline } from '../lib/launch.js'
+import { Play, Volume2, Square, Trash2, ThumbsUp, RotateCcw, Eye, ArrowLeft, Check, Search, X, Flame, Pencil, ListMusic, SkipBack, SkipForward, Pause, WifiOff } from 'lucide-react'
 
 export default function WordList() {
   const [words, setWords] = useState([])
   const [loading, setLoading] = useState(true)
+  // True when the words themselves could not be read, which is not the same as an empty list.
+  const [unloaded, setUnloaded] = useState(false)
   const [swedish, setSwedish] = useState('')
   const [english, setEnglish] = useState('')
   const [speaking, setSpeaking] = useState(null)
   const [error, setError] = useState('')
-  const [reviewMode, setReviewMode] = useState(false)
+  // /review starts the due-card session directly. Opening it never changes a word: a card is rated
+  // only by a tap or a swipe in the session.
+  const [launched] = useState(() => reviewRequested(window.location.pathname))
+  const [reviewMode, setReviewMode] = useState(launched)
   const [search, setSearch] = useState('')
   const [streak, setStreak] = useState(() => getStreak().count)
   const [playlist, setPlaylist] = useState(null) // null = off, array = active
@@ -34,12 +40,23 @@ export default function WordList() {
     return () => observer.disconnect()
   }, [sentinelRef.current])
 
-  useEffect(() => {
-    getWords()
-      .then(ws => setWords(sortBySrs(ws)))
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [])
+  async function load() {
+    setLoading(true)
+    try {
+      setWords(sortBySrs(await getWords()))
+      setUnloaded(false)
+      setError('')
+    } catch (e) {
+      setUnloaded(true)
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => { load() }, [])
+
+  // Back to the list, and out of the launch route.
+  function endReview() { leaveReview(); setReviewMode(false) }
 
   async function handleAdd(e) {
     e.preventDefault()
@@ -125,13 +142,16 @@ export default function WordList() {
     }
   }
 
+  // Resolves once the rating is saved. The session keeps the card when it is not.
   async function handleRate(word, rating) {
     try {
       const srsUpdate = await updateWordSrs(word.id, word, rating)
       setWords(prev => sortBySrs(prev.map(w => w.id === word.id ? { ...w, ...srsUpdate } : w)))
       setStreak(recordReview().count)
+      return true
     } catch (err) {
       setError('Failed to update review: ' + err.message)
+      return false
     }
   }
 
@@ -139,13 +159,32 @@ export default function WordList() {
   const mastered = words.filter(w => w.srsLevel === SRS_MAX_LEVEL).length
 
   if (reviewMode) {
+    // A launched review waits for the words. It never treats words that could not be loaded, or a
+    // missing connection, as an empty due list: ratings made offline would not be saved.
+    if (loading) return <ReviewNotice onBack={endReview}>Loading your review…</ReviewNotice>
+    if (launched && offline()) return <ReviewNotice onBack={endReview} onRetry={load}>You’re offline. Reconnect to start your review.</ReviewNotice>
+    if (launched && unloaded) return <ReviewNotice onBack={endReview} onRetry={load}>Your words couldn’t be loaded. Check your connection and try again.</ReviewNotice>
+    if (dueWords.length === 0) {
+      const next = words.find(w => !isDue(w))
+      return (
+        <ReviewNotice onBack={endReview}>
+          {words.length === 0 ? 'No words yet. Add your first one in My Words.' : (
+            <>
+              Nothing due right now — come back later!
+              {next && <p className="review-done-stats">Next card {srsLabel(next).toLowerCase()}</p>}
+            </>
+          )}
+        </ReviewNotice>
+      )
+    }
     return (
       <ReviewSession
         words={dueWords}
         onRate={handleRate}
         onSpeak={handleSpeak}
         speaking={speaking}
-        onClose={() => setReviewMode(false)}
+        error={error}
+        onClose={endReview}
       />
     )
   }
@@ -277,11 +316,31 @@ export default function WordList() {
   )
 }
 
+// ── Review Notice ───────────────────────────────────────────────────────────
+
+// A launched review that cannot start yet: while loading, with nothing due, or without a connection.
+function ReviewNotice({ children, onBack, onRetry }) {
+  // The review starts by itself when the connection returns.
+  useEffect(() => {
+    if (!onRetry) return
+    window.addEventListener('online', onRetry)
+    return () => window.removeEventListener('online', onRetry)
+  }, [onRetry])
+  return (
+    <div className="section review-done">
+      <div className="review-done-icon">{onRetry ? <WifiOff size={36} strokeWidth={2} /> : <Check size={36} strokeWidth={3} />}</div>
+      {children}
+      {onRetry && <button className="btn btn-primary" onClick={onRetry}>Try again</button>}
+      <button className="btn btn-secondary" onClick={onBack}>Back to My Words</button>
+    </div>
+  )
+}
+
 // ── Review Session ──────────────────────────────────────────────────────────
 
 const SWIPE_THRESHOLD = 80
 
-function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, onClose }) {
+function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, error, onClose }) {
   // Snapshot the due-word list at session start so parent re-renders
   // (which shrink the live dueWords array) don't shift our index.
   const [words] = useState(initialWords)
@@ -290,6 +349,7 @@ function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, onClose
   const [done, setDone] = useState(false)
   const [results, setResults] = useState({ know: 0, hard: 0 })
   const [dragX, setDragX] = useState(0)
+  const [notice, setNotice] = useState('')
   const touchStartX = useRef(null)
   const vibratedRef = useRef(false)
 
@@ -313,7 +373,10 @@ function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, onClose
   const progress = index / words.length
 
   async function rate(rating) {
-    await onRate(word, rating)
+    // A card advances only once its rating is saved. Offline nothing is rated, so nothing is lost.
+    if (offline()) { setNotice('You’re offline. Your rating wasn’t saved. Reconnect and rate again.'); return }
+    setNotice('')
+    if (!await onRate(word, rating)) return
     setResults(r => ({ ...r, [rating]: r[rating] + 1 }))
     if (index + 1 >= words.length) {
       setDone(true)
@@ -366,6 +429,8 @@ function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, onClose
       <div className="review-progress-bar">
         <div className="review-progress-fill" style={{ width: `${progress * 100}%` }} />
       </div>
+
+      {(notice || error) && <div className="error">{notice || error}</div>}
 
       <div
         className="review-card"
