@@ -1,12 +1,25 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { signInWithEmailAndPassword } from 'firebase/auth'
 import { auth } from '../lib/firebase.js'
+import { loginNote } from '../lib/launch.js'
 
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [note, setNote] = useState(() => loginNote())
+
+  // The note changes with the connection.
+  useEffect(() => {
+    const refresh = () => setNote(loginNote())
+    window.addEventListener('online', refresh)
+    window.addEventListener('offline', refresh)
+    return () => {
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('offline', refresh)
+    }
+  }, [])
 
   async function handleLogin(e) {
     e.preventDefault()
@@ -26,7 +39,7 @@ export default function Login() {
       <div className="login-card">
         <div className="login-header">
           <h1>Svenska</h1>
-          <p>Swedish Learning</p>
+          <p>{note}</p>
         </div>
         <form className="login-form" onSubmit={handleLogin}>
           <input

@@ -36,6 +36,11 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 - Playback speed control (0.5× – 1.5×)
 - Auto-save generated content
 
+### Launch routes
+- `/review` opens the due-card session directly. Astra opens it for “Review my Swedish words”
+- Sign-in comes first when needed; the review then starts by itself. With nothing due, the screen says so and when the next card is due
+- Offline, the app opens from its cache and waits for a connection, since a rating could not be saved. Opening the route never rates a card
+
 ## Tech Stack
 
 | Layer | Technology |
