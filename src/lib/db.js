@@ -1,5 +1,5 @@
 import {
-  collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, updateDoc, getDoc, setDoc
+  collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, limit, updateDoc, getDoc, setDoc
 } from 'firebase/firestore'
 
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
@@ -39,6 +39,12 @@ export async function saveMistakes(corrections, context) {
     context:     context || '',
     createdAt:   new Date().toISOString()
   })))
+}
+
+// The most recent corrections from earlier chats, newest first. Maja is shown a few of them.
+export async function recentMistakes(count = 12) {
+  const snap = await getDocs(query(mistakesCol(), orderBy('createdAt', 'desc'), limit(count)))
+  return snap.docs.map(d => d.data())
 }
 
 export async function getMistakes() {

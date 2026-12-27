@@ -1280,6 +1280,15 @@ html, body, #root {
   color: var(--text-muted);
 }
 
+/* The English of a reply, shown only when asked for */
+.coach-translation { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+/* Padding makes the link easy to tap on a phone; the margins keep the text where it was. */
+.coach-translation-toggle { align-self: flex-start; padding: 8px 10px; margin: -8px 0 -8px -10px; background: none; border: 0; border-radius: 8px; cursor: pointer;
+  color: var(--text); opacity: .75; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.coach-translation-toggle:hover, .coach-translation-toggle:active { opacity: 1; }
+/* The English is what a lost learner reads, so it is easier to read than a caption. */
+.coach-translation-text { margin: 0; font-size: 13px; font-style: italic; color: var(--text); opacity: .8; line-height: 1.45; }
+
 /* The day's exercise above the chat */
 .coach-exercise {
   flex-shrink: 0;

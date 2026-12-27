@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, forwardRef } from 'react'
 import { Mic, MicOff, Send, Volume2, Loader2, KeyRound, Target, ChevronDown, ChevronUp, RotateCcw, Trash2, BookMarked } from 'lucide-react'
 import { getSettings } from '../lib/storage.js'
 import { speakOnDevice, speakGemini } from '../lib/tts.js'
 import { coachTurn } from '../lib/coach.js'
 import { logActivity } from '../lib/progress.js'
 import { holdActive } from '../lib/activity.js'
-import { saveMistakes, getMistakes, deleteMistake } from '../lib/db.js'
+import { saveMistakes, getMistakes, recentMistakes, deleteMistake } from '../lib/db.js'
 import { auth } from '../lib/firebase.js'
 import { today } from '../lib/srs.js'
 import { createExercise, loadExercise, recordTurn, watchExercise } from '../lib/assignments.js'
@@ -14,14 +14,14 @@ import { scenario } from '../../mcp/scenarios.js'
 
 const GOAL_KEY = 'sv_coach_goal'
 
+// A message from Maja that nobody paid a model for: the greeting and an exercise's opening line.
+const MAJA_SAID = { corrections: [], pronunciation_tips: [], suggested_sentences: [], score: 100, transcript: null }
 const WELCOME = {
   id: 0,
   role: 'coach',
-  reply: "Hej! I'm Maja, your Swedish coach. Speak or type in Swedish and I'll help with grammar and pronunciation!",
-  corrections: [],
-  pronunciation_tips: [],
-  score: 100,
-  transcript: null
+  reply: 'Hej! Jag är Maja, din svenska coach. Vad vill du prata om idag?',
+  english: 'Hi! I’m Maja, your Swedish coach. What would you like to talk about today?',
+  ...MAJA_SAID
 }
 
 function ScoreChip({ score }) {
@@ -81,30 +81,42 @@ function SuggestedSentences({ sentences, onPick }) {
   )
 }
 
-function CoachMessage({ msg, onSpeak, onSuggest }) {
+// The English of a reply, for when the Swedish is not clear yet. Shown only when asked for.
+function Translation({ text }) {
+  const [shown, setShown] = useState(false)
+  return <div className="coach-translation">
+    <button className="coach-translation-toggle" aria-expanded={shown} onClick={() => setShown(open => !open)}>
+      {shown ? 'Hide English' : 'Show English'}</button>
+    {shown && <p className="coach-translation-text">{text}</p>}
+  </div>
+}
+
+// ref is set only on the newest reply, which Coach watches.
+const CoachMessage = forwardRef(function CoachMessage({ msg, onSpeak, onSuggest }, ref) {
   if (msg.role === 'user') {
     return (
-      <div className="coach-bubble coach-bubble--user">
+      <div ref={ref} className="coach-bubble coach-bubble--user">
         {msg.isAudio && <span className="coach-audio-label">🎙 </span>}
         {msg.text ?? <em style={{ opacity: 0.55 }}>Listening…</em>}
       </div>
     )
   }
   return (
-    <div className="coach-bubble coach-bubble--coach">
+    <div ref={ref} className="coach-bubble coach-bubble--coach">
       <div className="coach-reply-row">
         <p className="coach-reply">{msg.reply}</p>
         <button className="btn-icon coach-speak-btn" onClick={() => onSpeak(msg.reply)} title="Listen">
           <Volume2 size={15} />
         </button>
       </div>
+      {msg.english && <Translation text={msg.english} />}
       <ScoreChip score={msg.score} />
       <CorrectionChips corrections={msg.corrections} />
       <PronunciationTips tips={msg.pronunciation_tips} />
       <SuggestedSentences sentences={msg.suggested_sentences} onPick={onSuggest} />
     </div>
   )
-}
+})
 
 function ThinkingBubble() {
   return (
@@ -211,6 +223,10 @@ export default function Coach({ setTab, assigned = null }) {
   const messagesRef = useRef(messages)   // always-current messages for callbacks
   const goalRef = useRef(goal)
   const scrollRef = useRef(null)
+  // The newest reply, which can grow in place: its English shown, a tip opened.
+  const newestRef = useRef(null)
+  // What Maja corrected in earlier chats, oldest first. Read once, so this chat is not among them.
+  const earlierRef = useRef([])
 
   // Keep refs in sync so recorder callbacks always see latest state
   useEffect(() => { messagesRef.current = messages }, [messages])
@@ -222,9 +238,23 @@ export default function Coach({ setTab, assigned = null }) {
   }, [])
 
   useEffect(() => {
+    recentMistakes().then(list => { earlierRef.current = list.reverse() }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
     }
+  }, [messages, loading])
+
+  // A reply that grows in place would slide what follows in it below the input row, so the chat
+  // follows its end. Only the newest reply does this: a learner reading an earlier one is left there.
+  useEffect(() => {
+    const list = scrollRef.current, reply = newestRef.current
+    if (!list || !reply || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' }))
+    observer.observe(reply)
+    return () => observer.disconnect()
   }, [messages, loading])
 
   // Loading an exercise reads only. A missing one is suggested, not saved.
@@ -258,9 +288,12 @@ export default function Coach({ setTab, assigned = null }) {
       setExercise(current)
     }
     if (current?.kind !== 'ready' || !current.view) return
-    active.current = { uid: auth.currentUser?.uid, id: current.view.id, date: current.view.date,
-      goal: scenario(current.view.scenarioId)?.goal }
+    const known = scenario(current.view.scenarioId)
+    active.current = { uid: auth.currentUser?.uid, id: current.view.id, date: current.view.date, goal: known?.goal }
     setStarted(true)
+    // Maja opens the scene herself, with a fixed line, so there is something to answer at once.
+    if (known?.opening) setMessages(prev => [...prev, { id: -Date.now(), role: 'coach', reply: known.opening.sv,
+      english: known.opening.en, ...MAJA_SAID }])
   }
 
   const saveGoal = () => {
@@ -273,7 +306,7 @@ export default function Coach({ setTab, assigned = null }) {
     msgs.slice(1).map(m =>
       m.role === 'user'
         ? { role: 'user', text: m.text || '[voice message]' }
-        : { role: 'coach', reply: m.reply, corrections: m.corrections, pronunciation_tips: m.pronunciation_tips, score: m.score }
+        : { role: 'coach', reply: m.reply, corrections: m.corrections }
     )
 
   // Speaking into the microphone is practice.
@@ -289,8 +322,10 @@ export default function Coach({ setTab, assigned = null }) {
 
     try {
       const history = historyFromMessages(messagesRef.current)
-      // An exercise lends the session its goal. The learner's own saved goal is left as it is.
-      const result = await coachTurn({ text, audioBlob, history, apiKey, goal: active.current?.goal ?? goalRef.current })
+      // An exercise lends the session its goal, and Maja plays her part in it. The learner's own
+      // saved goal is left as it is.
+      const result = await coachTurn({ text, audioBlob, history, apiKey, goal: active.current?.goal ?? goalRef.current,
+        rolePlay: !!active.current, earlier: earlierRef.current })
 
       setMessages(prev => {
         const updated = prev.map(m => {
@@ -496,8 +531,9 @@ export default function Coach({ setTab, assigned = null }) {
 
       {/* Messages */}
       <div className="coach-messages" ref={scrollRef} style={{ display: view === 'chat' ? 'flex' : 'none' }}>
-        {messages.map((msg) => (
-          <CoachMessage key={msg.id} msg={msg} onSpeak={handleSpeak} onSuggest={setDraft} />
+        {messages.map((msg, i) => (
+          <CoachMessage key={msg.id} msg={msg} onSpeak={handleSpeak} onSuggest={setDraft}
+            ref={msg.role === 'coach' && i === messages.length - 1 ? newestRef : undefined} />
         ))}
         {loading && <ThinkingBubble />}
         {error && <p className="error" style={{ textAlign: 'center', fontSize: 13 }}>{error}</p>}
