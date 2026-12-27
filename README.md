@@ -132,6 +132,19 @@ To deploy hosting only (skip rules):
 vite build && firebase deploy --only hosting
 ```
 
+### Deploy from GitHub
+
+`.github/workflows/deploy.yml` tests the app and runs `npm run deploy` on every push to `main`. To deploy again without a new commit, open **Actions → Deploy → Run workflow**.
+
+It needs two repository secrets (**Settings → Secrets and variables → Actions**):
+
+| Secret | Value |
+|---|---|
+| `FIREBASE_SERVICE_ACCOUNT_SWEDISH_LEARNING_APP` | The full JSON key of a service account with the roles Firebase Hosting Admin, Firebase Rules Admin and Service Usage Consumer |
+| `FIREBASE_WEB_ENV` | The six `VITE_FIREBASE_…` lines from `.env.local` |
+
+Never commit the JSON key.
+
 ## Firestore Data Model
 
 ```

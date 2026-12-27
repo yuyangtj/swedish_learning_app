@@ -1,0 +1,66 @@
+name: Deploy
+
+# Runs the same script as a deploy from a computer: npm run deploy.
+# There is deliberately no pull_request trigger. This repository is public, and the
+# deploy key must never be available to code that has not been merged.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never stop one halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Without these values the build succeeds but the live app cannot reach Firebase.
+      - name: Check the secrets
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SWEDISH_LEARNING_APP }}
+          WEB_ENV: ${{ secrets.FIREBASE_WEB_ENV }}
+        run: |
+          ok=true
+          if ! jq -e '.type == "service_account" and .private_key != null' <<<"$SERVICE_ACCOUNT" >/dev/null 2>&1; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_SWEDISH_LEARNING_APP is missing or is not a service account key"
+            ok=false
+          fi
+          for name in API_KEY AUTH_DOMAIN PROJECT_ID STORAGE_BUCKET MESSAGING_SENDER_ID APP_ID; do
+            if ! grep -qE "^VITE_FIREBASE_$name=.+" <<<"$WEB_ENV"; then
+              echo "::error::FIREBASE_WEB_ENV has no VITE_FIREBASE_$name line"
+              ok=false
+            fi
+          done
+          $ok
+
+      - run: npm ci
+      - run: npm run test:run
+      - run: npm install --global firebase-tools@16.0.1
+
+      - name: Build and deploy
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SWEDISH_LEARNING_APP }}
+          WEB_ENV: ${{ secrets.FIREBASE_WEB_ENV }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-key.json
+        run: |
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS" .env.local' EXIT
+          (umask 077; printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS")
+          printf '%s\n' "$WEB_ENV" > .env.local
+          npm run deploy -- --non-interactive
