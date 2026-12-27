@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { today } from './srs.js'
-import { logActivity, watchDay } from './progress.js'
+import { logActivity, watchDay, watchPlan } from './progress.js'
 
 export const IDLE_MS = 60000
 export const TICK_MS = 5000
@@ -79,17 +79,27 @@ export function useActiveTime(on) {
   useEffect(() => on ? startActiveTime((seconds, day) => logActivity({ seconds }, day)) : undefined, [on])
 }
 
-// Whole minutes practiced today on every device, or null until known.
-export function useTodayMinutes(on) {
+// Keep the plan and all its counters scoped to the current account and local day.
+export function usePractice(uid) {
   const [day, setDay] = useState(today)
-  const [seconds, setSeconds] = useState(null)
+  const [record, setRecord] = useState(null)
+  const [shared, setShared] = useState(null)
   useEffect(() => {
-    const timer = setInterval(() => setDay(today()), 60000)
-    return () => clearInterval(timer)
+    const refresh = () => setDay(today())
+    const timer = setInterval(refresh, 5000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
   useEffect(() => {
-    setSeconds(null)
-    return on ? watchDay(day, setSeconds) : undefined
-  }, [on, day])
-  return seconds === null ? null : Math.floor(seconds / 60)
+    if (uid) return watchPlan(plan => setShared({ uid, plan }))
+  }, [uid])
+  useEffect(() => {
+    if (uid) return watchDay(day, data => setRecord({ uid, day, data }))
+  }, [uid, day])
+  const data = uid && record?.uid === uid && record.day === day ? record.data : null
+  return { plan: uid && shared?.uid === uid ? shared.plan : null, day: data,
+    minutes: data ? Math.floor((data.seconds ?? 0) / 60) : null }
 }

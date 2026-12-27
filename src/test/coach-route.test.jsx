@@ -7,7 +7,7 @@ vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: vi.fn()
 }))
 vi.mock('../lib/firebase.js', () => ({ auth: state.auth, db: {}, storage: {} }))
-vi.mock('../lib/progress.js', () => ({ logActivity: vi.fn(), watchDay: (...a) => state.watch(...a) }))
+vi.mock('../lib/progress.js', () => ({ logActivity: vi.fn(), watchPlan: () => () => {}, watchDay: (...a) => state.watch(...a) }))
 vi.mock('../components/WordList.jsx', () => ({ default: () => 'words tab' }))
 vi.mock('../components/Coach.jsx', () => ({ default: () => 'coach tab' }))
 vi.mock('../components/Courses.jsx', () => ({ default: () => null }))
@@ -46,7 +46,7 @@ describe('the /coach launch route', () => {
 
 describe('the header', () => {
   it('shows whole minutes practiced today', () => {
-    state.watch.mockImplementation((_day, cb) => { cb(779); return () => {} })
+    state.watch.mockImplementation((_day, cb) => { cb({ seconds: 779 }); return () => {} })
     render(<App />)
     auth({ uid: 'u1' })
     expect(screen.getByText('12 min today')).toBeInTheDocument()
