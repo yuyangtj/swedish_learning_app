@@ -1,3 +1,5 @@
+import { trackAudio } from './activity.js'
+
 // On-device TTS — returns a Promise that resolves when speech ends
 export function speakOnDevicePromise(text, playbackRate = 1.0) {
   return new Promise(resolve => {
@@ -100,7 +102,7 @@ export async function getGeminiDialogAudioBlob(dialogText, apiKey) {
 export async function speakGemini(text, apiKey, playbackRate = 1.0, voiceName = 'Kore') {
   const blob = await getGeminiAudioBlob(text, apiKey, voiceName)
   const url = URL.createObjectURL(blob)
-  const audio = new Audio(url)
+  const audio = trackAudio(new Audio(url))
   audio.playbackRate = playbackRate
   audio.onended = () => URL.revokeObjectURL(url)
   return audio.play()

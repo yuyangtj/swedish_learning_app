@@ -151,6 +151,10 @@ It needs two repository secrets (**Settings → Secrets and variables → Action
 
 Never commit the JSON key.
 
+### Daily practice
+
+The header shows today's active minutes from all devices. Time counts while the app is visible and used within the last minute, or while audio, a recording or a lesson video is running. Settings does not count. The Astra assistant reads the daily totals and opens `/review` or `/coach`.
+
 ## Firestore Data Model
 
 ```
@@ -159,6 +163,7 @@ courses/{courseId}/lessons/{lessonId} — published lesson metadata
 users/{uid}/
 ├── words/{wordId}          — vocabulary words and dialogs (SRS state, audio URL)
 ├── mistakes/{mistakeId}    — grammar corrections logged by the Coach
+├── days/{YYYY-MM-DD}       — daily practice totals: seconds, reviews, coachTurns, newWords
 └── settings                — API key, TTS mode, playback rate, auto-save
 ```
 

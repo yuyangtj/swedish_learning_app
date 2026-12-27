@@ -5,6 +5,7 @@ import {
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
 import { auth, db, storage } from './firebase.js'
 import { initSrs, nextSrs } from './srs.js'
+import { logActivity } from './progress.js'
 
 // Words are stored as: users/{uid}/words/{wordId}
 // User settings are stored at: users/{uid}  (top-level doc, merge-safe)
@@ -83,6 +84,7 @@ export async function addWord(swedish, english = '', audioBlob = null) {
     ...initSrs()
   }
   const ref_ = await addDoc(wordsCol(), payload)
+  logActivity({ newWords: 1 })
   return { id: ref_.id, ...payload }
 }
 
@@ -101,6 +103,7 @@ export async function addDialog(lines, englishLines, swedishDialog, audioBlob = 
     ...initSrs()
   }
   const ref_ = await addDoc(wordsCol(), payload)
+  logActivity({ newWords: 1 })
   return { id: ref_.id, ...payload }
 }
 

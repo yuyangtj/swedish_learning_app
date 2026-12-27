@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { generateSwedish, generateDialog } from '../lib/gemini.js'
 import { speakOnDevice, getGeminiAudioBlob, getGeminiDialogAudioBlob } from '../lib/tts.js'
+import { trackAudio } from '../lib/activity.js'
 import { addWord, addDialog, updateWordAudio } from '../lib/db.js'
 import { getSettings } from '../lib/storage.js'
 import { BookmarkPlus, Check, Loader2, Volume2, Sparkles } from 'lucide-react'
@@ -128,7 +129,7 @@ export default function Generate() {
       const blob = cache.audioBlob
       const rate = settings.playbackRate ?? 1.0
       const url = URL.createObjectURL(blob)
-      const audio = new Audio(url)
+      const audio = trackAudio(new Audio(url))
       audio.playbackRate = rate
       audio.onended = () => URL.revokeObjectURL(url)
       await audio.play()

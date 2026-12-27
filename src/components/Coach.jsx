@@ -3,6 +3,8 @@ import { Mic, MicOff, Send, Volume2, Loader2, KeyRound, Target, ChevronDown, Che
 import { getSettings } from '../lib/storage.js'
 import { speakOnDevice, speakGemini } from '../lib/tts.js'
 import { coachTurn } from '../lib/coach.js'
+import { logActivity } from '../lib/progress.js'
+import { holdActive } from '../lib/activity.js'
 import { saveMistakes, getMistakes, deleteMistake } from '../lib/db.js'
 
 const GOAL_KEY = 'sv_coach_goal'
@@ -196,6 +198,9 @@ export default function Coach({ setTab }) {
         : { role: 'coach', reply: m.reply, corrections: m.corrections, pronunciation_tips: m.pronunciation_tips, score: m.score }
     )
 
+  // Speaking into the microphone is practice.
+  useEffect(() => listening ? holdActive() : undefined, [listening])
+
   // Core turn submission — takes text, optional audioBlob, and optional msgId to update
   const submitTurn = useCallback(async ({ text, audioBlob, msgId }) => {
     const { apiKey, ttsMode, playbackRate = 1.0 } = getSettings()
@@ -218,6 +223,8 @@ export default function Coach({ setTab }) {
         })
         return [...updated, { id: Date.now() + 1, role: 'coach', ...result }]
       })
+
+      logActivity({ coachTurns: 1 })
 
       // Silently persist any corrections to Firestore
       if (result.corrections?.length) {
