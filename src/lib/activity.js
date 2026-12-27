@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { today } from './srs.js'
 import { logActivity, watchDay, watchPlan } from './progress.js'
+import { watchExercise } from './assignments.js'
 
 export const IDLE_MS = 60000
 export const TICK_MS = 5000
@@ -79,11 +80,12 @@ export function useActiveTime(on) {
   useEffect(() => on ? startActiveTime((seconds, day) => logActivity({ seconds }, day)) : undefined, [on])
 }
 
-// Keep the plan and all its counters scoped to the current account and local day.
+// Keep the plan, its counters and the day's exercise scoped to the current account and local day.
 export function usePractice(uid) {
   const [day, setDay] = useState(today)
   const [record, setRecord] = useState(null)
   const [shared, setShared] = useState(null)
+  const [exercise, setExercise] = useState(null)
   useEffect(() => {
     const refresh = () => setDay(today())
     const timer = setInterval(refresh, 5000)
@@ -99,7 +101,12 @@ export function usePractice(uid) {
   useEffect(() => {
     if (uid) return watchDay(day, data => setRecord({ uid, day, data }))
   }, [uid, day])
+  useEffect(() => {
+    if (uid) return watchExercise(day, view => setExercise({ uid, day, view }))
+  }, [uid, day])
   const data = uid && record?.uid === uid && record.day === day ? record.data : null
+  const own = current => uid && current?.uid === uid && current.day === day
   return { plan: uid && shared?.uid === uid ? shared.plan : null, day: data,
+    assignment: own(exercise) ? exercise.view : null,
     minutes: data ? Math.floor((data.seconds ?? 0) / 60) : null }
 }

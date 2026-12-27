@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { reviewRequested, leaveReview, offline, loginNote, REVIEW_PATH } from '../lib/launch.js'
+import { reviewRequested, leaveReview, offline, loginNote, requestedAssignment, REVIEW_PATH } from '../lib/launch.js'
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
@@ -55,5 +55,11 @@ describe('loginNote()', () => {
   it('keeps the usual text elsewhere', () => {
     expect(loginNote('/', false)).toBe('Swedish Learning')
     expect(loginNote('/', true)).toBe('Swedish Learning')
+  })
+
+  it('explains an exercise link on the sign-in screen', () => {
+    expect(loginNote('/coach', false, '?assignment=2027-03-10')).toBe('Sign in to start today’s Swedish exercise.')
+    expect(loginNote('/coach/', true, '?assignment=2027-03-10')).toBe('You’re offline. Reconnect to sign in and start today’s exercise.')
+    expect(loginNote('/', false, '?assignment=2027-03-10')).toBe('Swedish Learning')
   })
 })

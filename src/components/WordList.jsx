@@ -200,6 +200,7 @@ export default function WordList({ practice, coach }) {
         start={key => {
           if (key === 'reviews') setReviewMode(true)
           if (key === 'coachTurns') coach()
+          if (key === 'assignment') coach(practice.day)
           if (key === 'newWords') wordInput.current?.focus()
         }} />}
       <form className="add-form" onSubmit={handleAdd}>

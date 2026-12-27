@@ -7,6 +7,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     globals: true,
+    // The MCP service's own tests need the emulators: see mcp/package.json.
+    include: ['src/**/*.test.{js,jsx}', 'pipeline/**/*.test.js'],
   },
   plugins: [
     react(),

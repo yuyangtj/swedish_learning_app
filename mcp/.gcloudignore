@@ -5,3 +5,6 @@
 !plan.js
 !protocol.js
 !server.js
+!scenarios.js
+!assignment.js
+!store.js

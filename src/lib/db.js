@@ -4,8 +4,9 @@ import {
 
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
 import { auth, db, storage } from './firebase.js'
-import { initSrs, nextSrs } from './srs.js'
+import { initSrs, nextSrs, today } from './srs.js'
 import { logActivity } from './progress.js'
+import { CATEGORIES } from '../../mcp/scenarios.js'
 
 // Words are stored as: users/{uid}/words/{wordId}
 // User settings are stored at: users/{uid}  (top-level doc, merge-safe)
@@ -32,6 +33,9 @@ export async function saveMistakes(corrections, context) {
     corrected:   c.corrected,
     explanation: c.explanation,
     severity:    c.severity,
+    // Only a known category is kept, with the local day it was made on.
+    category:    CATEGORIES.includes(c.category) ? c.category : null,
+    date:        today(),
     context:     context || '',
     createdAt:   new Date().toISOString()
   })))

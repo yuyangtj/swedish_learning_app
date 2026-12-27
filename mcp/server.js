@@ -1,31 +1,13 @@
 import { createServer } from 'node:http'
 import { initializeServerApp, deleteApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { getFirestore, collection, doc, getDoc, getDocs, getCount, query, where, setDoc } from 'firebase/firestore/lite'
+import { getFirestore } from 'firebase/firestore/lite'
 import { dispatch } from './protocol.js'
+import { account } from './store.js'
 
 const config = await (await fetch('https://swedish-learning-app.web.app/__/firebase/init.json',
   { redirect: 'error', signal: AbortSignal.timeout(8000) })).json()
 if (config.projectId !== 'swedish-learning-app') throw new Error('Unexpected Firebase project')
-
-// The client SDK enforces the same owner rules as the web app. Never accept a UID or path from a tool.
-function account(db, uid) {
-  const root = doc(db, 'users', uid)
-  const daily = doc(root, 'practicePlans', 'daily')
-  return {
-    save: plan => setDoc(daily, plan),
-    async read(from, date) {
-      const words = collection(root, 'words')
-      const [days, plan, all, later] = await Promise.all([
-        getDocs(query(collection(root, 'days'), where('date', '>=', from), where('date', '<=', date))),
-        getDoc(daily), getCount(words),
-        getCount(query(words, where('srsDueDate', '>', date)))
-      ])
-      return { rows: days.docs.map(d => d.data()), plan: plan.data(),
-        due: Math.max(0, all.data().count - later.data().count) }
-    }
-  }
-}
 
 createServer(async (req, res) => {
   function send(status, body) {

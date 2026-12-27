@@ -1280,6 +1280,28 @@ html, body, #root {
   color: var(--text-muted);
 }
 
+/* The day's exercise above the chat */
+.coach-exercise {
+  flex-shrink: 0;
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.coach-exercise-label { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.coach-exercise-head { display: flex; align-items: baseline; gap: 8px; }
+.coach-exercise-head strong { font-size: 14px; }
+.coach-exercise-head span { margin-left: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.coach-exercise.done .coach-exercise-head span { color: var(--lime); font-weight: 600; }
+.coach-exercise p { margin: 0; line-height: 1.45; }
+.coach-exercise-why { color: var(--text-muted); font-size: 12px; }
+.coach-exercise .btn { width: auto; align-self: flex-start; padding: 7px 14px; font-size: 13px; }
+
 .coach-view-toggle {
   display: flex;
   flex-shrink: 0;

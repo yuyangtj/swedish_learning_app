@@ -27,3 +27,14 @@ export function checklist(plan, day, due) {
     task('minutes', 'Active minutes', Math.floor(seconds / 60))
   ]
 }
+
+// A dated exercise takes the place of the plain coach task. It is the day's own record, so it is
+// still shown to a learner who has saved no recurring plan.
+export function dailyTasks(plan, day, due, exercise = null) {
+  const tasks = checklist(plan, day, due)
+  if (!exercise) return tasks
+  const row = { key: 'assignment', label: exercise.title?.en ?? 'Today’s exercise',
+    value: exercise.turns, target: exercise.target, done: exercise.done }
+  const at = tasks.findIndex(t => t.key === 'coachTurns')
+  return at < 0 ? [row, ...tasks] : tasks.map(t => t.key === 'coachTurns' ? row : t)
+}

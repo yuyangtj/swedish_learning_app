@@ -1,23 +1,24 @@
 import { limits, validPlan, checklist, counts } from './plan.js'
+import { assignmentView, suggestionView, suggest, validDate } from './assignment.js'
+import { scenario, scenarioIds } from './scenarios.js'
 
 const date = { type: 'string', format: 'date', description: 'Local calendar day, YYYY-MM-DD' }
+const scenarioId = { type: 'string', enum: scenarioIds(),
+  description: 'Optional. A scenario ID from svenska_suggest_assignment. Without it, the day’s suggested exercise is saved.' }
 const targets = Object.fromEntries(Object.entries(limits).map(([k, maximum]) =>
   [k, { type: 'integer', minimum: 1, maximum }]))
-function tool(name, description, properties, readOnlyHint) {
+// required lists what every call must carry. The other properties may be left out.
+function tool(name, description, properties, readOnlyHint, required = Object.keys(properties)) {
   return { name, description, inputSchema: { type: 'object', additionalProperties: false,
-    properties, required: Object.keys(properties) },
+    properties, required },
     annotations: { readOnlyHint, destructiveHint: false, idempotentHint: true, openWorldHint: false } }
 }
 export const tools = [
-  tool('svenska_progress', 'Read daily practice totals, due count and today’s checklist.', { date }, true),
+  tool('svenska_progress', 'Read daily practice totals, the due count, the day’s checklist and the exercise saved for that day.', { date }, true),
+  tool('svenska_suggest_assignment', 'Suggest a Swedish exercise for the day with a short reason, or return the exercise already saved for it. Reads only; nothing is saved.', { date }, true),
+  tool('svenska_create_assignment', 'Save the day’s Swedish exercise when the learner asks to start it. An exercise already saved for that day is returned as it is.', { date, scenarioId }, false, ['date']),
   tool('svenska_set_plan', 'Replace the recurring daily practice targets. Does not change activity.', targets, false)
 ]
-
-function validDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const day = Date.parse(value)
-  return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === value
-}
 
 export async function dispatch(message, store) {
   const { id, method, params = {} } = message ?? {}
@@ -33,8 +34,10 @@ export async function dispatch(message, store) {
   if (method !== 'tools/call') return error(-32601, 'Unknown method')
   const spec = tools.find(t => t.name === params?.name)
   const args = params?.arguments
+  const schema = spec?.inputSchema
   if (!spec || !args || typeof args !== 'object' || Array.isArray(args) ||
-      Object.keys(args).some(k => !spec.inputSchema.required.includes(k))) return error(-32602, 'Invalid arguments')
+      Object.keys(args).some(k => !(k in schema.properties)) || schema.required.some(k => args[k] === undefined))
+    return error(-32602, 'Invalid arguments')
   let structuredContent
   if (spec.name === 'svenska_set_plan') {
     if (!validPlan(args)) return error(-32602, 'Invalid targets')
@@ -42,11 +45,28 @@ export async function dispatch(message, store) {
     structuredContent = { saved: true }
   } else {
     if (!validDate(args.date)) return error(-32602, 'Invalid date')
-    const from = new Date(Date.parse(args.date) - 400 * 86400000).toISOString().slice(0, 10)
-    const { rows, due, plan } = await store.read(from, args.date)
-    const days = rows.filter(d => validDate(d.date) && d.date >= from && d.date <= args.date)
-      .map(d => ({ date: d.date, ...counts(d) }))
-    structuredContent = { days, due, tasks: checklist(plan, days.find(d => d.date === args.date), due) }
+    if (spec.name === 'svenska_progress') {
+      const from = new Date(Date.parse(args.date) - 400 * 86400000).toISOString().slice(0, 10)
+      const { rows, due, plan, assignment } = await store.read(from, args.date)
+      const days = rows.filter(d => validDate(d.date) && d.date >= from && d.date <= args.date)
+        .map(d => ({ date: d.date, ...counts(d) }))
+      structuredContent = { days, due, tasks: checklist(plan, days.find(d => d.date === args.date), due) }
+      // Optional, so a client from before exercises still reads everything else as before.
+      const exercise = assignment?.record && assignmentView(assignment.record, assignment.turns)
+      if (exercise) structuredContent.assignment = exercise
+    } else if (spec.name === 'svenska_suggest_assignment') {
+      const found = await store.context(args.date)
+      structuredContent = { date: args.date,
+        assignment: found.existing ? assignmentView(found.existing.record, found.existing.turns) : null,
+        suggestion: found.existing ? null : suggestionView(suggest(found)) }
+    } else {
+      // Only an explicit request to start the day's exercise comes here.
+      if (args.scenarioId != null && !scenario(args.scenarioId)) return error(-32602, 'Unknown scenario')
+      const saved = await store.create(args.date, args.scenarioId ?? null)
+      if (!saved?.record) return error(-32602, 'Unknown scenario')
+      structuredContent = { saved: true, created: saved.created !== false,
+        assignment: assignmentView(saved.record, saved.turns) }
+    }
   }
   return reply({ structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent) }] })
 }
