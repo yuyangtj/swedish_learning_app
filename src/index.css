@@ -1630,3 +1630,6 @@ html, body, #root {
 .task-count { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .task-dot { display: grid; place-items: center; width: 19px; height: 19px; flex: none; border: 2px solid var(--purple); border-radius: 50%; }
 .task-dot.done { background: var(--lime); border-color: var(--lime); color: var(--dark); }
+/* An offered exercise: not started, and not counted. */
+.task-dot.offered { border-style: dashed; }
+.task-count.offered { color: var(--purple); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }

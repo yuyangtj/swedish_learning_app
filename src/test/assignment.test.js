@@ -162,3 +162,28 @@ describe('the checklist with an exercise', () => {
     expect(dailyTasks({}, {}, null, { turns: 0, target: 3, done: false })[0]).toMatchObject({ key: 'assignment', label: 'Today’s exercise' })
   })
 })
+
+describe('the checklist with a suggested exercise', () => {
+  const date = '2027-03-20'
+  const suggestion = suggestionView(suggest({ date }))
+  const offered = { key: 'suggested', suggested: true, done: false, label: `Today’s exercise: ${suggestion.title.en}` }
+  it('offers the day’s exercise in the exercise’s place, beside the plain task, and never counts it', () => {
+    const tasks = dailyTasks(plan, {}, 4, null, suggestion)
+    expect(tasks.map(t => t.key)).toEqual(['reviews', 'newWords', 'suggested', 'coachTurns', 'minutes'])
+    expect(tasks[2]).toEqual(offered)
+    expect(tasks.filter(t => !t.suggested)).toEqual(checklist(plan, {}, 4))
+  })
+  it('is shown to a learner who saved no plan, and steps aside once an exercise is saved', () => {
+    expect(dailyTasks(null, {}, 0, null, suggestion)).toEqual([offered])
+    const saved = assignmentView(assignmentRecord(date, { scenarioId: 'ask-directions', reasonCode: 'rotation' }, plan), 0)
+    expect(dailyTasks(plan, {}, 4, saved, suggestion)).toEqual(dailyTasks(plan, {}, 4, saved))
+    expect(dailyTasks(plan, {}, 4, saved, suggestion).map(t => t.key)).toEqual(['reviews', 'newWords', 'assignment', 'minutes'])
+  })
+  it('is nothing without a scenario, and uses only a title it was given', () => {
+    for (const none of [null, undefined, {}, { title: { en: 'Anything' } }])
+      expect(dailyTasks(plan, {}, 4, null, none), JSON.stringify(none)).toEqual(checklist(plan, {}, 4))
+    expect(dailyTasks(null, {}, 0, null, { scenarioId: 'x' }))
+      .toEqual([{ key: 'suggested', suggested: true, done: false, label: 'Today’s exercise' }])
+  })
+})
+

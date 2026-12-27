@@ -17,7 +17,7 @@ vi.mock('firebase/firestore', () => ({
   where: (...parts) => parts
 }))
 
-import { recordTurn, flushTurns, createExercise, loadExercise, watchExercise, exerciseContext } from '../lib/assignments.js'
+import { recordTurn, flushTurns, createExercise, loadExercise, watchExercise, watchSuggestion, exerciseContext } from '../lib/assignments.js'
 import { assignmentRecord, assignmentView } from '../../mcp/assignment.js'
 
 const plan = { minutes: 20, reviews: 10, newWords: 1, coachTurns: 3 }
@@ -249,3 +249,39 @@ describe('following the day’s exercise', () => {
     expect(fire.onSnapshot).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('following what chooses the day’s exercise', () => {
+  const verb = day => ({ data: () => ({ original: 'jag gå', corrected: 'jag gick', context: 'en privat mening', category: 'verb_tense', date: day }) })
+  it('reports once both lists are in, and again when either changes', () => {
+    const seen = vi.fn()
+    const listeners = {}
+    fire.onSnapshot.mockImplementation((q, next, failed) => { listeners[JSON.stringify(q)] = { next, failed }; return vi.fn() })
+    const stop = watchSuggestion(date, seen)
+    const [assignments, mistakes] = fire.onSnapshot.mock.calls.map(call => JSON.stringify(call[0]))
+    expect(JSON.parse(assignments)[0]).toBe('users/u1/practiceAssignments/')
+    expect(JSON.parse(mistakes)[0]).toBe('users/u1/mistakes/')
+    // One list alone says nothing yet, so the offer never changes in front of the learner.
+    listeners[mistakes].next({ docs: [verb(date), verb('2027-03-09')] })
+    expect(seen).not.toHaveBeenCalled()
+    listeners[assignments].next({ docs: [] })
+    expect(seen).toHaveBeenCalledTimes(1)
+    expect(seen.mock.calls[0][0]).toMatchObject({ scenarioId: 'reschedule-meeting', reason: { code: 'repeated_mistakes', category: 'verb_tense' } })
+    // Only the category and the day of a correction are used.
+    expect(JSON.stringify(seen.mock.calls)).not.toMatch(/jag gå|jag gick|privat mening|"original"|"corrected"|"context"|"explanation"/)
+    // Without the repeated difficulty, the day's rotation is offered again.
+    listeners[mistakes].next({ docs: [{ data: () => ({ original: 'x', date }) }] })
+    expect(seen.mock.calls.at(-1)[0].reason.code).toBe('rotation')
+    // A list that cannot be read counts as empty.
+    listeners[mistakes].failed()
+    expect(seen).toHaveBeenCalledTimes(3)
+    const offs = fire.onSnapshot.mock.results.map(result => result.value)
+    stop()
+    expect(offs.every(off => off.mock.calls.length === 1)).toBe(true)
+  })
+  it('follows nothing while signed out', () => {
+    fire.auth.currentUser = null
+    expect(watchSuggestion(date, vi.fn())()).toBeUndefined()
+    expect(fire.onSnapshot).not.toHaveBeenCalled()
+  })
+})
+

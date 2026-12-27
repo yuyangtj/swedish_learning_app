@@ -22,7 +22,8 @@ import App from '../App.jsx'
 import { coachRequested, requestedAssignment } from '../lib/launch.js'
 import { flushTurns } from '../lib/assignments.js'
 vi.mock('../lib/assignments.js', async importOriginal => ({
-  ...await importOriginal(), flushTurns: vi.fn(), watchExercise: vi.fn(() => () => {})
+  ...await importOriginal(), flushTurns: vi.fn(), watchExercise: vi.fn(() => () => {}),
+  watchSuggestion: vi.fn(() => () => {})
 }))
 
 const auth = user => act(() => state.listeners.forEach(cb => cb(user)))
