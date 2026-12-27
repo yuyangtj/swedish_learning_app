@@ -2,14 +2,15 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react'
 
 const state = vi.hoisted(() => ({ uid: 'u1', day: '2027-03-10', turn: vi.fn(), log: vi.fn(), load: vi.fn(),
-  create: vi.fn(), record: vi.fn(), watch: vi.fn() }))
+  create: vi.fn(), record: vi.fn(), watch: vi.fn(), recent: vi.fn() }))
 vi.mock('../lib/firebase.js', () => ({ auth: { get currentUser() { return state.uid ? { uid: state.uid } : null } }, db: {}, storage: {} }))
 vi.mock('../lib/storage.js', () => ({ getSettings: () => ({ apiKey: 'key' }), saveSettings: vi.fn() }))
 vi.mock('../lib/tts.js', () => ({ speakOnDevice: vi.fn(), speakGemini: vi.fn() }))
 vi.mock('../lib/coach.js', () => ({ coachTurn: (...a) => state.turn(...a) }))
 vi.mock('../lib/progress.js', () => ({ logActivity: (...a) => state.log(...a) }))
 vi.mock('../lib/activity.js', () => ({ holdActive: () => () => {} }))
-vi.mock('../lib/db.js', () => ({ saveMistakes: vi.fn().mockResolvedValue(undefined), getMistakes: vi.fn().mockResolvedValue([]), deleteMistake: vi.fn() }))
+vi.mock('../lib/db.js', () => ({ saveMistakes: vi.fn().mockResolvedValue(undefined), getMistakes: vi.fn().mockResolvedValue([]),
+  recentMistakes: (...a) => state.recent(...a), deleteMistake: vi.fn() }))
 vi.mock('../lib/srs.js', async original => ({ ...await original(), today: () => state.day }))
 vi.mock('../lib/assignments.js', () => ({
   loadExercise: (...a) => state.load(...a), createExercise: (...a) => state.create(...a),
@@ -39,6 +40,7 @@ beforeEach(() => {
   state.load.mockReset().mockResolvedValue(saved())
   state.create.mockReset().mockResolvedValue(record())
   state.record.mockReset()
+  state.recent.mockReset().mockResolvedValue([])
   state.watch.mockReset().mockReturnValue(() => {})
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); Element.prototype.scrollTo = vi.fn() })
@@ -190,3 +192,95 @@ describe('the day’s exercise in Coach', () => {
     expect(state.record.mock.calls.at(-1)[0].uid).toBe('u1')
   })
 })
+
+describe('how Maja talks', () => {
+  const greeting = 'Hej! Jag är Maja, din svenska coach. Vad vill du prata om idag?'
+  const greetingEn = 'Hi! I’m Maja, your Swedish coach. What would you like to talk about today?'
+  it('greets in Swedish, and shows the English only when asked', async () => {
+    render(<Coach setTab={vi.fn()} />)
+    expect(await screen.findByText(greeting)).toBeInTheDocument()
+    expect(screen.queryByText(greetingEn)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show English' }))
+    expect(screen.getByText(greetingEn)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide English' }))
+    expect(screen.queryByText(greetingEn)).toBeNull()
+    expect(state.turn).not.toHaveBeenCalled()
+  })
+
+  it('shows the English of a reply only when asked', async () => {
+    state.turn.mockResolvedValue({ ...answer, reply: 'Vad heter du?', english: 'What is your name?' })
+    render(<Coach setTab={vi.fn()} />)
+    await send()
+    expect(await screen.findByText('Vad heter du?')).toBeInTheDocument()
+    expect(screen.queryByText('What is your name?')).toBeNull()
+    const toggles = screen.getAllByRole('button', { name: 'Show English' })
+    fireEvent.click(toggles[toggles.length - 1])
+    expect(screen.getByText('What is your name?')).toBeInTheDocument()
+    // A reply that is already in English has nothing to translate.
+    state.turn.mockResolvedValue({ ...answer, reply: 'Of course!', english: null })
+    await send('Can you help?')
+    await screen.findByText('Of course!')
+    expect(screen.getAllByRole('button', { name: /English/ })).toHaveLength(2)
+  })
+
+  it('keeps the newest reply in view when its English makes it grow', async () => {
+    // A real browser reports a reply that grows. jsdom does not, so the report is made by hand.
+    const reports = []
+    global.ResizeObserver = class { constructor(report) { reports.push(report) } observe() {} disconnect() {} }
+    try {
+      state.turn.mockResolvedValue({ ...answer, english: 'What is your name?' })
+      render(<Coach setTab={vi.fn()} />)
+      await send()
+      await screen.findByText('Hej! Vad kul.')
+      // The greeting was the newest reply until Maja answered. Then the answer is.
+      expect(reports).toHaveLength(2)
+      Element.prototype.scrollTo.mockClear()
+      fireEvent.click(screen.getAllByRole('button', { name: 'Show English' }).at(-1))
+      expect(screen.getByText('What is your name?')).toBeInTheDocument()
+      // The English is not a new message, so by itself it would not scroll.
+      expect(Element.prototype.scrollTo).not.toHaveBeenCalled()
+      reports[1]()
+      expect(Element.prototype.scrollTo).toHaveBeenCalledTimes(1)
+    } finally { delete global.ResizeObserver }
+  })
+
+  it('opens an exercise herself, with a fixed line and no model call', async () => {
+    render(<Coach setTab={vi.fn()} assigned={date} />)
+    fireEvent.click(await screen.findByText('Start exercise'))
+    expect(await screen.findByText('Hej och välkommen! Vad kan jag få för dig?')).toBeInTheDocument()
+    expect(state.turn).not.toHaveBeenCalled()
+    expect(state.log).not.toHaveBeenCalled()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show English' })[1])
+    expect(screen.getByText('Hi, and welcome! What can I get for you?')).toBeInTheDocument()
+  })
+
+  it('is told when she is in a situation, and what she corrected in earlier chats', async () => {
+    // Newest first from the account, so the oldest is told first.
+    state.recent.mockResolvedValue([
+      { original: 'jag gå', corrected: 'jag gick', category: 'verb_tense' },
+      { original: 'en hus', corrected: 'ett hus', category: 'articles' }])
+    render(<Coach setTab={vi.fn()} assigned={date} />)
+    fireEvent.click(await screen.findByText('Start exercise'))
+    await waitFor(() => expect(state.recent).toHaveBeenCalledTimes(1))
+    await send()
+    expect(state.turn.mock.calls[0][0]).toMatchObject({
+      rolePlay: true,
+      earlier: [{ original: 'en hus', corrected: 'ett hus', category: 'articles' },
+        { original: 'jag gå', corrected: 'jag gick', category: 'verb_tense' }] })
+    expect(state.turn.mock.calls[0][0].goal).toContain('ordering lunch')
+    // Her opening line is part of the conversation she is shown.
+    expect(state.turn.mock.calls[0][0].history.at(-1)).toMatchObject({ role: 'coach', reply: 'Hej och välkommen! Vad kan jag få för dig?' })
+    // Earlier chats are read once, not on every turn.
+    await send()
+    expect(state.recent).toHaveBeenCalledTimes(1)
+  })
+
+  it('is in no situation, and told nothing, outside an exercise', async () => {
+    render(<Coach setTab={vi.fn()} />)
+    await screen.findByText(greeting)
+    await send()
+    expect(state.turn.mock.calls[0][0]).toMatchObject({ rolePlay: false, earlier: [], goal: 'my own goal' })
+    expect(screen.queryByText(/Hej och välkommen/)).toBeNull()
+  })
+})
+

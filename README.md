@@ -27,13 +27,13 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 ### Coach
 - Conversational AI tutor (Maja) for pronunciation and grammar practice
 - **Voice input** — speak directly into your mic; audio is sent to Gemini for real pronunciation feedback alongside an instant local transcript
-- **Text input** — type Swedish or English; Maja answers in either language
-- Grammar corrections with severity levels (major / minor)
-- Pronunciation tips in English based on written or spoken Swedish
-- Proactive sentence suggestions when you struggle with full phrases
+- **Text input** — type Swedish or English. Maja answers in Swedish, in short sentences at your level, and **Show English** under a reply gives its translation. Write English and she answers in English first, with the Swedish you could have used
+- Grammar corrections with severity levels (major / minor): at most two a turn, the ones that matter most first
+- Pronunciation tips in English, for words worth practising
+- Sentence suggestions when you are stuck for what to say
 - Fixed male voice (Gemini Puck) for consistent tutor responses
-- Customisable learning goal that shapes Maja's coaching focus
-- Mistake tracker — corrections are saved to Firestore and reviewable any time
+- Customisable learning goal that shapes Maja's coaching focus. Inside the day's exercise the exercise is the goal instead, and Maja plays the other person
+- Mistake tracker — corrections are saved to Firestore and reviewable any time. Maja is told the most recent ones, so a mistake that comes back is met with what to remember
 
 ### Settings
 - Bring your own Gemini API key (stored locally, never sent to any server other than Google)
@@ -218,7 +218,7 @@ src/
 ├── lib/
 │   ├── activity.js     — Active time and the plan, counters, exercise and suggestion of the day
 │   ├── assignments.js  — The day’s exercise: suggested live, loaded, created once, replies counted
-│   ├── coach.js        — Gemini coaching integration (multi-turn, audio input)
+│   ├── coach.js        — What Maja is told, the conversation sent to Gemini (multi-turn, audio), her reply read
 │   ├── db.js           — Firestore CRUD operations
 │   ├── firebase.js     — Firebase app initialisation
 │   ├── gemini.js       — Text and dialog generation
@@ -238,11 +238,11 @@ The web app and the dedicated MCP server share `mcp/plan.js`. The tools are `sve
 
 ### Dated exercises
 
-Astra suggests a specific exercise, Svenska opens it, and both show whether it was done. The catalog of situations lives in `mcp/scenarios.js` and the choosing rules in `mcp/assignment.js`, shared by the website and the service. Each situation has a stable ID, titles in a few languages, a short goal for Maja and the mistake categories it gives practice in. An ID that arrives from anywhere is resolved against the catalog and otherwise ignored.
+Astra suggests a specific exercise, Svenska opens it, and both show whether it was done. The catalog of situations lives in `mcp/scenarios.js` and the choosing rules in `mcp/assignment.js`, shared by the website and the service. Each situation has a stable ID, titles in a few languages, a short goal for Maja, the line she opens the scene with and the mistake categories it gives practice in. An ID that arrives from anywhere is resolved against the catalog and otherwise ignored.
 
 `users/{uid}/practiceAssignments/{local date}` holds `schema`, a deterministic `id`, `date`, `scenarioId`, `focusCategory`, `reasonCode`, the coach-turn `target` of that moment and `createdAt`. It is created once in a transaction, so two devices that start at the same moment end with the same exercise, and it is never edited: retries, plan edits, language changes and later activity leave it alone. A reply is one document under `turns/`, named after the learner’s message, so a retried or duplicated write counts once. Only replies made after **Start** in that exercise count, and only once Maja has answered. Ordinary Coach chat never counts. A reply that lands after midnight still belongs to the exercise that was started; the ordinary day counters follow the calendar day as before.
 
-The exercise is chosen from the local date, the day before, and corrections filed under a known category: the same category on two different days within 14 days selects a situation that practises it, with a reason the learner can read. Corrections without a category are unknown and do not count. Corrections, their text and the vocabulary stay in the account; only the category leaves it. The checklist shows the exercise in place of the plain Maja row and still shows it to a learner who saved no plan. Completion measures participation, not mastery.
+The exercise is chosen from the local date, the day before, and corrections filed under a known category: the same category on two different days within 14 days selects a situation that practises it, with a reason the learner can read. Corrections without a category are unknown and do not count. Corrections, their text and the vocabulary stay in the account as far as Astra is concerned: only the category leaves it for Astra. The website shows Maja the most recent corrections, which goes to Google with the conversation, as every message does. The checklist shows the exercise in place of the plain Maja row and still shows it to a learner who saved no plan. Completion measures participation, not mastery.
 
 Until an exercise is saved, **My Words** offers the day’s suggestion in the same place. The offer follows the same rules live, so it names the exercise Astra would name. It is never counted: the plain Maja row stays and the plan keeps its four tasks. It is shown to everyone, including a learner who has no plan. Tapping it opens Coach on today, where **Start** is what saves the exercise.
 
@@ -259,3 +259,11 @@ npm start
 # Production deployment from this directory
 gcloud run deploy svenska-mcp --project=swedish-learning-app --region=europe-west1 --source=. --service-account=svenska-mcp@swedish-learning-app.iam.gserviceaccount.com --allow-unauthenticated --min-instances=0 --max-instances=1 --cpu=1 --memory=512Mi --concurrency=12 --timeout=30s --cpu-throttling
 ```
+
+## The coach
+
+Maja is asked to keep the conversation in Swedish, in one or two short sentences at the level of what the learner writes, and to answer in English first when the learner writes English. She is asked to correct at most two things a turn, the ones that matter most for meaning first, and never to repeat a correction she already gave. Every reply carries its own English, which the screen shows only under **Show English**. These are instructions to a model, so they are followed to varying degrees; the app does not check the Swedish itself.
+
+The conversation is sent as it was said: the last twelve turns as plain text, with what Maja corrected appended to her turn, and the instructions apart from it as the system prompt. Inside the day's exercise the prompt names the exercise's goal and asks Maja to play the other person, one short turn at a time; **Start** adds her fixed opening line without a model call, and the learner's own goal is left as it was. The twelve most recent saved corrections go with every request too, oldest first, so that a mistake which comes back is corrected again with what to remember. Of a saved correction only the mistake, its correction and its category are sent, never the sentence it was in.
+
+What comes back is read with patience and kept only in a known shape. A fence or a line of prose around the JSON is tolerated, as is a trailing comma. At most three well-formed corrections are kept, the important ones first, and three tips and three suggestions; a correction with a category outside the list is kept as unknown; a reply that says nothing is treated as a failure, so nothing is counted for it. The newest reply keeps its end in view when it grows, which it does when its English is shown or a tip is opened.
