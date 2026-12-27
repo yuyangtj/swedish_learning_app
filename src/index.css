@@ -1589,3 +1589,22 @@ html, body, #root {
 .spin {
   animation: spin 0.8s linear infinite;
 }
+
+.daily-plan {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; flex-shrink: 0;
+}
+.plan-title, .plan-task {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px;
+  padding: 8px 14px; font: inherit; font-size: 14px; color: var(--text);
+  background: none; border: 0; text-align: left;
+}
+.daily-plan button { cursor: pointer; }
+.daily-plan button:focus-visible { outline: 2px solid var(--purple); outline-offset: -3px; }
+.plan-title { background: var(--dark); color: white; }
+.plan-title strong { font-size: 16px; }
+.plan-title span { margin-left: auto; font-size: 13px; color: var(--lime); }
+.plan-task { border-top: 1px solid var(--border); }
+.task-count { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-dot { display: grid; place-items: center; width: 19px; height: 19px; flex: none; border: 2px solid var(--purple); border-radius: 50%; }
+.task-dot.done { background: var(--lime); border-color: var(--lime); color: var(--dark); }

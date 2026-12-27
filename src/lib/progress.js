@@ -28,9 +28,16 @@ export function logActivity(activity, day = today()) {
   }
 }
 
-// Calls back with the seconds practiced on a day, now and after each change.
+// The recurring targets and today's counters live in separate documents.
+export function watchPlan(callback) {
+  const uid = auth.currentUser?.uid
+  if (!uid) return () => {}
+  return onSnapshot(doc(db, 'users', uid, 'practicePlans', 'daily'),
+    snap => callback(snap.data() ?? null), () => callback(null))
+}
+
 export function watchDay(day, callback) {
   const uid = auth.currentUser?.uid
   if (!uid) return () => {}
-  return onSnapshot(dayDoc(uid, day), snap => callback(snap.data()?.seconds ?? 0), () => {})
+  return onSnapshot(dayDoc(uid, day), snap => callback(snap.data() ?? {}), () => callback(null))
 }

@@ -127,10 +127,10 @@ describe('logActivity()', () => {
 })
 
 describe('watchDay()', () => {
-  it('reports zero for a day without a record', () => {
+  it('reports an empty day before the first activity', () => {
     const seen = vi.fn()
     fire.onSnapshot.mockImplementation((_ref, next) => { next({ data: () => undefined }); next({ data: () => ({ seconds: 95 }) }); return () => {} })
     watchDay('2027-01-05', seen)
-    expect(seen.mock.calls).toEqual([[0], [95]])
+    expect(seen.mock.calls).toEqual([[{}], [{ seconds: 95 }]])
   })
 })

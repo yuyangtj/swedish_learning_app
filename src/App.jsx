@@ -7,7 +7,7 @@ import Generate from './components/Generate.jsx'
 import Settings from './components/Settings.jsx'
 import Coach from './components/Coach.jsx'
 import Courses from './components/Courses.jsx'
-import { useActiveTime, useTodayMinutes } from './lib/activity.js'
+import { useActiveTime, usePractice } from './lib/activity.js'
 import { coachRequested, leaveCoach } from './lib/launch.js'
 import { BookOpen, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap, Clapperboard } from 'lucide-react'
 
@@ -37,7 +37,8 @@ export default function App() {
   useEffect(() => { if (user) leaveCoach() }, [user])
 
   useActiveTime(!!user && tab !== 'settings')
-  const minutes = useTodayMinutes(!!user)
+  const practice = usePractice(user?.uid)
+  const { minutes } = practice
 
   if (user === undefined) return <div className="loading">Loading...</div>
   if (!user) return <Login />
@@ -53,7 +54,7 @@ export default function App() {
       </header>
 
       <main className="main">
-        {tab === 'words' && <WordList />}
+        {tab === 'words' && <WordList key={user.uid} practice={practice} coach={() => setTab('coach')} />}
         {tab === 'generate' && <Generate />}
         {tab === 'courses' && <Courses />}
         {tab === 'coach' && <Coach setTab={setTab} />}

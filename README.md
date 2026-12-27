@@ -211,3 +211,21 @@ src/
 ├── App.jsx             — Root component, tab navigation, auth state
 └── index.css           — All styles (CSS variables, dark mode)
 ```
+
+## Daily practice with Astra
+
+Astra can save recurring daily targets in `users/{uid}/practicePlans/daily`. **My Words** shows the plan only for connected accounts with a valid plan. Exercise shortcuts open review, focus the add-word form or open Coach. Progress comes from `days/{local date}` and the due queue. A cleared queue satisfies review until more cards become due. Minutes update when active time is saved. No task completion flags are stored.
+
+The web app and the dedicated MCP server share `mcp/plan.js`. The two tools are `svenska_progress` (local ISO date) and `svenska_set_plan` (minutes, reviews, newWords, coachTurns). They return counters and checklist status or save the validated recurring targets. There is no tool to submit ratings, change activity totals or select another user.
+
+The server uses FirebaseServerApp with a Svenska Firebase ID token, the same owner rules as the website, and a Cloud Run runtime identity with no project roles. The Android client uses X-Svenska-Authorization with a Bearer value to keep the application credential separate from Cloud Run IAM. No credential belongs in the URL or repository. The website deployment does not deploy the service. Run the web tests from the project root and deploy changes to the service separately from the mcp directory.
+
+```sh
+npm run test:run
+npm run build
+cd mcp
+npm ci
+npm start
+# Production deployment from this directory
+gcloud run deploy svenska-mcp --project=swedish-learning-app --region=europe-west1 --source=. --service-account=svenska-mcp@swedish-learning-app.iam.gserviceaccount.com --allow-unauthenticated --min-instances=0 --max-instances=1 --cpu=1 --memory=512Mi --concurrency=12 --timeout=30s --cpu-throttling
+```

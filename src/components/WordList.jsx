@@ -7,8 +7,10 @@ import { logActivity } from '../lib/progress.js'
 import { trackAudio } from '../lib/activity.js'
 import { reviewRequested, leaveReview, offline } from '../lib/launch.js'
 import { Play, Volume2, Square, Trash2, ThumbsUp, RotateCcw, Eye, ArrowLeft, Check, Search, X, Flame, Pencil, ListMusic, SkipBack, SkipForward, Pause, WifiOff } from 'lucide-react'
+import DailyPlan from './DailyPlan.jsx'
 
-export default function WordList() {
+export default function WordList({ practice, coach }) {
+  const wordInput = useRef(null)
   const [words, setWords] = useState([])
   const [loading, setLoading] = useState(true)
   // True when the words themselves could not be read, which is not the same as an empty list.
@@ -194,11 +196,18 @@ export default function WordList() {
 
   return (
     <div className="section">
+      {practice && <DailyPlan {...practice} due={loading || unloaded ? null : dueWords.length}
+        start={key => {
+          if (key === 'reviews') setReviewMode(true)
+          if (key === 'coachTurns') coach()
+          if (key === 'newWords') wordInput.current?.focus()
+        }} />}
       <form className="add-form" onSubmit={handleAdd}>
         <div className="field-group">
           <input
             className="input"
             type="text"
+            ref={wordInput}
             placeholder="Swedish word or sentence"
             value={swedish}
             onChange={e => setSwedish(e.target.value)}
