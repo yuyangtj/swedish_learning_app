@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
-import { checklist } from '../../mcp/plan.js'
+import { dailyTasks } from '../../mcp/plan.js'
 
-export default function DailyPlan({ plan, day, due, start }) {
+// The day's exercise, when one is saved, stands in for the plain Maja task.
+export default function DailyPlan({ plan, day, due, start, assignment }) {
   const [open, setOpen] = useState(true)
   if (!day) return null
-  const tasks = checklist(plan, day, due)
+  const tasks = dailyTasks(plan, day, due, assignment)
   if (!tasks.length) return null
   const completed = tasks.filter(t => t.done).length
   return <section className="daily-plan" aria-label="Daily Swedish plan">

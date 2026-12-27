@@ -45,6 +45,8 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 - `/review` opens the due-card session directly. Astra opens it for “Review my Swedish words”
 - Sign-in comes first when needed; the review then starts by itself. With nothing due, the screen says so and when the next card is due
 - Offline, the app opens from its cache and waits for a connection, since a rating could not be saved. Opening the route never rates a card
+- `/coach` opens Coach. `/coach?assignment=YYYY-MM-DD` opens the day’s exercise with a brief and a Start button
+- The exercise survives sign-in. Opening it never sends a message; a link from an earlier day offers today’s exercise instead
 
 ## Tech Stack
 
@@ -106,6 +108,14 @@ npm test          # watch mode
 npm run test:run  # single run
 ```
 
+The account store of the MCP service is tested against the Firestore and Auth emulators with the real
+`firestore.rules`. This needs `firebase-tools`, Node 22 and JDK 21 or newer, and reaches no real project:
+
+```bash
+cd mcp
+npm run test:emulator
+```
+
 ### Deploy to Firebase
 
 **First-time setup:**
@@ -162,8 +172,11 @@ courses/{courseId}          — public course catalog
 courses/{courseId}/lessons/{lessonId} — published lesson metadata
 users/{uid}/
 ├── words/{wordId}          — vocabulary words and dialogs (SRS state, audio URL)
-├── mistakes/{mistakeId}    — grammar corrections logged by the Coach
+├── mistakes/{mistakeId}    — grammar corrections logged by the Coach (an optional category and local date since exercises)
 ├── days/{YYYY-MM-DD}       — daily practice totals: seconds, reviews, coachTurns, newWords
+├── practicePlans/daily     — recurring targets shared with Astra
+├── practiceAssignments/{local date} — the day’s exercise, created once and never edited
+│   └── turns/{turnId}      — one document per counted reply, named after the learner’s message
 └── settings                — API key, TTS mode, playback rate, auto-save
 ```
 
@@ -201,6 +214,8 @@ src/
 │   ├── Settings.jsx    — Settings tab
 │   └── WordList.jsx    — My Words tab (SRS review, playlist, word cards)
 ├── lib/
+│   ├── activity.js     — Active time and the plan, counters and exercise of the day
+│   ├── assignments.js  — The day’s exercise: loading, creating once, counting replies
 │   ├── coach.js        — Gemini coaching integration (multi-turn, audio input)
 │   ├── db.js           — Firestore CRUD operations
 │   ├── firebase.js     — Firebase app initialisation
@@ -216,7 +231,15 @@ src/
 
 Astra can save recurring daily targets in `users/{uid}/practicePlans/daily`. **My Words** shows the plan only for connected accounts with a valid plan. Exercise shortcuts open review, focus the add-word form or open Coach. Progress comes from `days/{local date}` and the due queue. A cleared queue satisfies review until more cards become due. Minutes update when active time is saved. No task completion flags are stored.
 
-The web app and the dedicated MCP server share `mcp/plan.js`. The two tools are `svenska_progress` (local ISO date) and `svenska_set_plan` (minutes, reviews, newWords, coachTurns). They return counters and checklist status or save the validated recurring targets. There is no tool to submit ratings, change activity totals or select another user.
+The web app and the dedicated MCP server share `mcp/plan.js`. The tools are `svenska_progress` (local ISO date), `svenska_set_plan` (minutes, reviews, newWords, coachTurns) and, since exercises, `svenska_suggest_assignment` (local ISO date, read-only) and `svenska_create_assignment` (local ISO date, optional scenario ID). They return counters and checklist status or save validated targets. There is no tool to submit ratings, change activity totals or select another user. `svenska_progress` keeps its earlier fields and `tasks` unchanged and adds an optional `assignment` when one is saved for that day, so a client from before exercises still works.
+
+### Dated exercises
+
+Astra suggests a specific exercise, Svenska opens it, and both show whether it was done. The catalog of situations lives in `mcp/scenarios.js` and the choosing rules in `mcp/assignment.js`, shared by the website and the service. Each situation has a stable ID, titles in a few languages, a short goal for Maja and the mistake categories it gives practice in. An ID that arrives from anywhere is resolved against the catalog and otherwise ignored.
+
+`users/{uid}/practiceAssignments/{local date}` holds `schema`, a deterministic `id`, `date`, `scenarioId`, `focusCategory`, `reasonCode`, the coach-turn `target` of that moment and `createdAt`. It is created once in a transaction, so two devices that start at the same moment end with the same exercise, and it is never edited: retries, plan edits, language changes and later activity leave it alone. A reply is one document under `turns/`, named after the learner’s message, so a retried or duplicated write counts once. Only replies made after **Start** in that exercise count, and only once Maja has answered. Ordinary Coach chat never counts. A reply that lands after midnight still belongs to the exercise that was started; the ordinary day counters follow the calendar day as before.
+
+The exercise is chosen from the local date, the day before, and corrections filed under a known category: the same category on two different days within 14 days selects a situation that practises it, with a reason the learner can read. Corrections without a category are unknown and do not count. Corrections, their text and the vocabulary stay in the account; only the category leaves it. The checklist shows the exercise in place of the plain Maja row and still shows it to a learner who saved no plan. Completion measures participation, not mastery.
 
 The server uses FirebaseServerApp with a Svenska Firebase ID token, the same owner rules as the website, and a Cloud Run runtime identity with no project roles. The Android client uses X-Svenska-Authorization with a Bearer value to keep the application credential separate from Cloud Run IAM. No credential belongs in the URL or repository. The website deployment does not deploy the service. Run the web tests from the project root and deploy changes to the service separately from the mcp directory.
 

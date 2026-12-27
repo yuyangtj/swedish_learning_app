@@ -6,6 +6,11 @@ import { coachTurn } from '../lib/coach.js'
 import { logActivity } from '../lib/progress.js'
 import { holdActive } from '../lib/activity.js'
 import { saveMistakes, getMistakes, deleteMistake } from '../lib/db.js'
+import { auth } from '../lib/firebase.js'
+import { today } from '../lib/srs.js'
+import { createExercise, loadExercise, recordTurn, watchExercise } from '../lib/assignments.js'
+import { assignmentView } from '../../mcp/assignment.js'
+import { scenario } from '../../mcp/scenarios.js'
 
 const GOAL_KEY = 'sv_coach_goal'
 
@@ -152,8 +157,45 @@ function MistakesList() {
   )
 }
 
-export default function Coach({ setTab }) {
+// The day's exercise: what to practise, why it was chosen and how far the learner has got. Opening
+// the page sends nothing. Starting only points the session at the exercise.
+function ExerciseBrief({ exercise, started, onStart, onRetry }) {
+  if (!exercise || exercise.kind === 'loading') return null
+  const note = {
+    stale: `That exercise was for ${exercise.date}. Each day has its own exercise.`,
+    future: 'That day hasn’t come yet.', invalid: 'That link names no exercise.',
+    error: 'The exercise couldn’t be loaded. Check your connection and try again.'
+  }[exercise.kind]
+  const saved = exercise.kind === 'ready' ? exercise.view : null
+  const suggested = exercise.kind === 'missing' ? exercise.suggestion : null
+  const view = saved ?? suggested
+  return <section className={`coach-exercise${saved?.done ? ' done' : ''}`} aria-label="Today’s exercise">
+    <span className="coach-exercise-label">Today’s exercise</span>
+    {view && <>
+      <div className="coach-exercise-head">
+        <strong>{view.title.en}</strong>
+        {saved && <span>{saved.done ? 'Complete' : `${saved.turns} / ${saved.target} replies`}</span>}
+      </div>
+      {!started && <p>{scenario(view.scenarioId)?.brief}</p>}
+      <p className="coach-exercise-why">{view.reason.text.en}</p>
+      {!started && <button className="btn btn-primary" onClick={onStart}>
+        {saved?.done ? 'Practise more' : 'Start exercise'}</button>}
+    </>}
+    {note && <p>{note}</p>}
+    {!saved && !suggested && !note && <p>No exercise is saved for today.</p>}
+    {note && <button className="btn btn-primary" onClick={onRetry}>Today’s exercise</button>}
+    {exercise.failed && <p className="error" role="alert">The exercise couldn’t be saved. Check your connection and try again.</p>}
+  </section>
+}
+
+export default function Coach({ setTab, assigned = null }) {
   const [messages, setMessages] = useState([WELCOME])
+  // The exercise from /coach?assignment=… or from the plan row: loading, ready, missing, or a note.
+  const [exercise, setExercise] = useState(null)
+  const [started, setStarted] = useState(false)
+  // The exercise the session was started with. Replies count toward it from then on, and it keeps
+  // its own date across midnight and account changes.
+  const active = useRef(null)
   const [draft, setDraft] = useState('')
   const [listening, setListening] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -185,6 +227,42 @@ export default function Coach({ setTab }) {
     }
   }, [messages, loading])
 
+  // Loading an exercise reads only. A missing one is suggested, not saved.
+  const open = useCallback(date => {
+    let live = true
+    setExercise(date ? { kind: 'loading', date } : null)
+    if (date) loadExercise(date).then(found => live && setExercise(found))
+    return () => { live = false }
+  }, [])
+  useEffect(() => {
+    setStarted(false); active.current = null
+    return open(assigned)
+  }, [assigned, open])
+
+  const saved = exercise?.kind === 'ready' ? exercise.view : null
+  // Counted replies arrive live, from this device or another.
+  const savedDate = saved?.date ?? null
+  useEffect(() => {
+    if (!savedDate) return
+    return watchExercise(savedDate, view => setExercise(current => current?.kind === 'ready' ? { ...current, view } : current))
+  }, [savedDate])
+
+  const running = started && !!saved
+  // Starting a suggested exercise saves it first, because the learner asked for it.
+  const start = async () => {
+    let current = exercise
+    if (current?.kind === 'missing') {
+      setExercise({ ...current, failed: false })
+      try { current = { kind: 'ready', date: today(), view: assignmentView(await createExercise(), 0) } }
+      catch { setExercise({ ...current, failed: true }); return }
+      setExercise(current)
+    }
+    if (current?.kind !== 'ready' || !current.view) return
+    active.current = { uid: auth.currentUser?.uid, id: current.view.id, date: current.view.date,
+      goal: scenario(current.view.scenarioId)?.goal }
+    setStarted(true)
+  }
+
   const saveGoal = () => {
     localStorage.setItem(GOAL_KEY, goalDraft)
     setGoal(goalDraft)
@@ -211,7 +289,8 @@ export default function Coach({ setTab }) {
 
     try {
       const history = historyFromMessages(messagesRef.current)
-      const result = await coachTurn({ text, audioBlob, history, apiKey, goal: goalRef.current })
+      // An exercise lends the session its goal. The learner's own saved goal is left as it is.
+      const result = await coachTurn({ text, audioBlob, history, apiKey, goal: active.current?.goal ?? goalRef.current })
 
       setMessages(prev => {
         const updated = prev.map(m => {
@@ -225,6 +304,8 @@ export default function Coach({ setTab }) {
       })
 
       logActivity({ coachTurns: 1 })
+      // Only now, after Maja has really answered, does the reply count toward the exercise.
+      if (active.current) recordTurn(active.current, msgId)
 
       // Silently persist any corrections to Firestore
       if (result.corrections?.length) {
@@ -377,7 +458,7 @@ export default function Coach({ setTab }) {
       <div className="coach-goal-bar">
         <button className="coach-goal-toggle" onClick={() => { setGoalDraft(goal); setGoalOpen(o => !o) }}>
           <Target size={14} />
-          <span>{goal || 'Set a learning goal…'}</span>
+          <span>{running ? `Today’s exercise: ${saved.title.en}` : goal || 'Set a learning goal…'}</span>
           {goalOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
         <button
@@ -401,6 +482,9 @@ export default function Coach({ setTab }) {
           </div>
         )}
       </div>
+
+      {assigned && <ExerciseBrief exercise={exercise} started={running}
+        onStart={start} onRetry={() => open(exercise?.kind === 'error' ? exercise.date : today())} />}
 
       {/* View toggle */}
       <div className="coach-view-toggle">

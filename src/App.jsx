@@ -8,7 +8,8 @@ import Settings from './components/Settings.jsx'
 import Coach from './components/Coach.jsx'
 import Courses from './components/Courses.jsx'
 import { useActiveTime, usePractice } from './lib/activity.js'
-import { coachRequested, leaveCoach } from './lib/launch.js'
+import { coachRequested, leaveCoach, requestedAssignment } from './lib/launch.js'
+import { flushTurns } from './lib/assignments.js'
 import { BookOpen, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap, Clapperboard } from 'lucide-react'
 
 const TABS = [
@@ -22,6 +23,8 @@ const TABS = [
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading
   const [tab, setTab] = useState(() => coachRequested(window.location.pathname) ? 'coach' : 'words')
+  // The exercise named by /coach?assignment=…, kept through sign-in and cleared when Coach is left.
+  const [assigned, setAssigned] = useState(() => requestedAssignment())
   const [dark, setDark] = useState(() => localStorage.getItem('sv_theme') === 'dark')
 
   useEffect(() => {
@@ -35,6 +38,16 @@ export default function App() {
 
   // The launch route has done its work once the signed-in app is open.
   useEffect(() => { if (user) leaveCoach() }, [user])
+
+  // Replies that were counted while offline are sent when the account is back.
+  useEffect(() => {
+    if (!user?.uid) return
+    flushTurns()
+    window.addEventListener('online', flushTurns)
+    return () => window.removeEventListener('online', flushTurns)
+  }, [user?.uid])
+
+  const openTab = id => { setTab(id); if (id !== 'coach') setAssigned(null) }
 
   useActiveTime(!!user && tab !== 'settings')
   const practice = usePractice(user?.uid)
@@ -54,10 +67,11 @@ export default function App() {
       </header>
 
       <main className="main">
-        {tab === 'words' && <WordList key={user.uid} practice={practice} coach={() => setTab('coach')} />}
+        {tab === 'words' && <WordList key={user.uid} practice={practice}
+          coach={date => { setAssigned(date ?? null); setTab('coach') }} />}
         {tab === 'generate' && <Generate />}
         {tab === 'courses' && <Courses />}
-        {tab === 'coach' && <Coach setTab={setTab} />}
+        {tab === 'coach' && <Coach setTab={openTab} assigned={assigned} />}
         {tab === 'settings' && <Settings />}
       </main>
 
@@ -66,7 +80,7 @@ export default function App() {
           <button
             key={id}
             className={`nav-btn ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
+            onClick={() => openTab(id)}
           >
             <Icon size={22} />
             <span className="nav-label">{label}</span>
