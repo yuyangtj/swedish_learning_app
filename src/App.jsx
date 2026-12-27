@@ -7,6 +7,8 @@ import Generate from './components/Generate.jsx'
 import Settings from './components/Settings.jsx'
 import Coach from './components/Coach.jsx'
 import Courses from './components/Courses.jsx'
+import { useActiveTime, useTodayMinutes } from './lib/activity.js'
+import { coachRequested, leaveCoach } from './lib/launch.js'
 import { BookOpen, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap, Clapperboard } from 'lucide-react'
 
 const TABS = [
@@ -19,7 +21,7 @@ const TABS = [
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading
-  const [tab, setTab] = useState('words')
+  const [tab, setTab] = useState(() => coachRequested(window.location.pathname) ? 'coach' : 'words')
   const [dark, setDark] = useState(() => localStorage.getItem('sv_theme') === 'dark')
 
   useEffect(() => {
@@ -31,6 +33,12 @@ export default function App() {
     localStorage.setItem('sv_theme', dark ? 'dark' : 'light')
   }, [dark])
 
+  // The launch route has done its work once the signed-in app is open.
+  useEffect(() => { if (user) leaveCoach() }, [user])
+
+  useActiveTime(!!user && tab !== 'settings')
+  const minutes = useTodayMinutes(!!user)
+
   if (user === undefined) return <div className="loading">Loading...</div>
   if (!user) return <Login />
 
@@ -38,7 +46,7 @@ export default function App() {
     <div className="app">
       <header className="header">
         <h1 className="header-title">Svenska</h1>
-        <span className="header-sub">Swedish Learning</span>
+        <span className="header-sub">{minutes === null ? 'Swedish Learning' : `${minutes} min today`}</span>
         <button className="theme-toggle" onClick={() => setDark(d => !d)} title="Toggle theme">
           {dark ? <Sun size={18} /> : <Moon size={18} />}
         </button>

@@ -3,6 +3,8 @@ import { getWords, addWord, deleteWord, updateWordSrs, updateWord, updateWordAud
 import { speakOnDevice, speakOnDevicePromise, getGeminiAudioBlob, getGeminiDialogAudioBlob } from '../lib/tts.js'
 import { getSettings, getStreak, recordReview } from '../lib/storage.js'
 import { isDue, sortBySrs, srsLabel, levelLabel, daysUntilDue, SRS_MAX_LEVEL } from '../lib/srs.js'
+import { logActivity } from '../lib/progress.js'
+import { trackAudio } from '../lib/activity.js'
 import { reviewRequested, leaveReview, offline } from '../lib/launch.js'
 import { Play, Volume2, Square, Trash2, ThumbsUp, RotateCcw, Eye, ArrowLeft, Check, Search, X, Flame, Pencil, ListMusic, SkipBack, SkipForward, Pause, WifiOff } from 'lucide-react'
 
@@ -94,7 +96,7 @@ export default function WordList() {
       const settings = getSettings()
       const rate = settings.playbackRate ?? 1.0
       if (word.audio_url) {
-        const audio = new Audio(word.audio_url)
+        const audio = trackAudio(new Audio(word.audio_url))
         audio.playbackRate = rate
         audio.onended = () => { audioRef.current = null; setSpeaking(null) }
         audioRef.current = audio
@@ -105,7 +107,7 @@ export default function WordList() {
           : getGeminiAudioBlob(word.swedish, settings.apiKey)
         const blob = await getBlob
         const url = URL.createObjectURL(blob)
-        const audio = new Audio(url)
+        const audio = trackAudio(new Audio(url))
         audio.playbackRate = rate
         audio.onended = () => { URL.revokeObjectURL(url); audioRef.current = null; setSpeaking(null) }
         audioRef.current = audio
@@ -148,6 +150,7 @@ export default function WordList() {
       const srsUpdate = await updateWordSrs(word.id, word, rating)
       setWords(prev => sortBySrs(prev.map(w => w.id === word.id ? { ...w, ...srsUpdate } : w)))
       setStreak(recordReview().count)
+      logActivity({ reviews: 1 })
       return true
     } catch (err) {
       setError('Failed to update review: ' + err.message)
@@ -716,7 +719,7 @@ function PlaylistBar({ words, onStop }) {
 
     async function play() {
       if (word.audio_url) {
-        const audio = new Audio(word.audio_url)
+        const audio = trackAudio(new Audio(word.audio_url))
         audio.playbackRate = rate
         audioRef.current = audio
         audio.onended = () => { audioRef.current = null; if (!cancelled) advance() }

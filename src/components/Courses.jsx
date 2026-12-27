@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCourses, getLessons, importVocabulary } from '../lib/courses.js'
+import { holdActive } from '../lib/activity.js'
 import { Play, BookOpen, ChevronDown, ChevronUp, Loader2, ExternalLink } from 'lucide-react'
 
 export default function Courses() {
@@ -22,6 +23,9 @@ export default function Courses() {
         setLoading(false)
       })
   }, [])
+
+  // An open lesson video is practice.
+  useEffect(() => activeVideo ? holdActive() : undefined, [activeVideo])
 
   async function toggleCourse(courseId) {
     if (expanded === courseId) {
