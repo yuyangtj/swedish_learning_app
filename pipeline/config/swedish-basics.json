@@ -1,0 +1,26 @@
+{
+  "id": "swedish-basics-a1",
+  "title": "Swedish Basics",
+  "description": "A short beginner course covering everyday Swedish phrases.",
+  "level": "A1",
+  "language": "sv",
+  "format": "short",
+  "targetDurationSeconds": 45,
+  "lessons": [
+    {
+      "id": "greetings",
+      "topic": "Greetings and introductions",
+      "prompt": "Create a beginner Swedish lesson about greetings. Include 'hej', 'god morgon', 'hur mår du?', 'jag mår bra', 'jag heter ...', 'vad heter du?'. Keep sentences short and natural."
+    },
+    {
+      "id": "ordering-coffee",
+      "topic": "Ordering coffee",
+      "prompt": "Create a beginner Swedish lesson about ordering coffee in a café. Include 'en kaffe tack', 'jag vill ha', 'hur mycket kostar det?', 'tack', 'varsågod'."
+    },
+    {
+      "id": "directions",
+      "topic": "Asking for directions",
+      "prompt": "Create a beginner Swedish lesson about asking for directions. Include 'var ligger ...?', 'rakt fram', 'till vänster', 'till höger', 'hur kommer jag till ...?'."
+    }
+  ]
+}

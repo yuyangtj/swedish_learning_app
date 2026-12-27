@@ -6,11 +6,13 @@ import WordList from './components/WordList.jsx'
 import Generate from './components/Generate.jsx'
 import Settings from './components/Settings.jsx'
 import Coach from './components/Coach.jsx'
-import { BookOpen, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap } from 'lucide-react'
+import Courses from './components/Courses.jsx'
+import { BookOpen, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap, Clapperboard } from 'lucide-react'
 
 const TABS = [
   { id: 'words', label: 'My Words', Icon: BookOpen },
   { id: 'generate', label: 'Generate', Icon: Sparkles },
+  { id: 'courses', label: 'Courses', Icon: Clapperboard },
   { id: 'coach', label: 'Coach', Icon: GraduationCap },
   { id: 'settings', label: 'Settings', Icon: SlidersHorizontal }
 ]
@@ -45,6 +47,7 @@ export default function App() {
       <main className="main">
         {tab === 'words' && <WordList />}
         {tab === 'generate' && <Generate />}
+        {tab === 'courses' && <Courses />}
         {tab === 'coach' && <Coach setTab={setTab} />}
         {tab === 'settings' && <Settings />}
       </main>
