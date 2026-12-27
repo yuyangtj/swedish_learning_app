@@ -456,7 +456,10 @@ function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, error, 
             )}
           </div>
         ) : (
-          <div className="review-swedish">{word.swedish}</div>
+          <>
+            <div className="review-swedish">{word.swedish}</div>
+            {word.context?.sentence && <div className="review-context" lang="sv">{word.context.sentence}</div>}
+          </>
         )}
 
         <button
@@ -485,7 +488,11 @@ function ReviewSession({ words: initialWords, onRate, onSpeak, speaking, error, 
                 </div>
               )
             ) : (
-              word.english && <div className="review-english">{word.english}</div>
+              <>
+                {word.english && <div className="review-english">{word.english}</div>}
+                {word.context?.sentenceEnglish && <div className="review-context">{word.context.sentenceEnglish}</div>}
+                {word.context?.grammar && <div className="review-context">{word.context.grammar}</div>}
+              </>
             )}
 
             <div className="review-rate-buttons">
@@ -592,6 +599,7 @@ function WordCard({ word, speaking, onSpeak, onDelete, onRate, onEdit }) {
           <span className="btn-expand">{expanded ? 'Show less' : 'Show more'}</span>
         )}
         {displayEnglish && <span className="english">{displayEnglish}</span>}
+        {word.context?.sentence && <span className="word-context" lang="sv">{word.context.sentence}</span>}
       </div>
       <div className="word-actions">
         <button

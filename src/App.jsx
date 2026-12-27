@@ -3,13 +3,15 @@ import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from './lib/firebase.js'
 import Login from './components/Login.jsx'
 import WordList from './components/WordList.jsx'
+import Read from './components/Read.jsx'
 import Generate from './components/Generate.jsx'
 import Settings from './components/Settings.jsx'
 import Coach from './components/Coach.jsx'
-import { BookOpen, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap } from 'lucide-react'
+import { BookOpen, Newspaper, Sparkles, SlidersHorizontal, Sun, Moon, GraduationCap } from 'lucide-react'
 
 const TABS = [
   { id: 'words', label: 'My Words', Icon: BookOpen },
+  { id: 'read', label: 'Read', Icon: Newspaper },
   { id: 'generate', label: 'Generate', Icon: Sparkles },
   { id: 'coach', label: 'Coach', Icon: GraduationCap },
   { id: 'settings', label: 'Settings', Icon: SlidersHorizontal }
@@ -44,6 +46,7 @@ export default function App() {
 
       <main className="main">
         {tab === 'words' && <WordList />}
+        {tab === 'read' && <Read />}
         {tab === 'generate' && <Generate />}
         {tab === 'coach' && <Coach setTab={setTab} />}
         {tab === 'settings' && <Settings />}
