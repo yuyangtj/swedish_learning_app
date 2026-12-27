@@ -14,6 +14,13 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 - Playlist mode to listen through all or due words sequentially
 - Infinite scroll word list with search
 
+### Read
+- Generate a short Swedish text about any topic, at three levels (A1, A2, B1)
+- Listen to the whole text, one sentence or one word; the sentence being read is highlighted with on-device voice
+- Tap a word for its meaning in that sentence, base form and grammar; extend the selection to look up a phrase
+- “Remember this” saves it to My Words with the sentence it came from, which is shown again in reviews
+- Texts are saved to your account with the remembered words highlighted
+
 ### Generate
 - AI-generated Swedish sentences and two-person dialogs using Gemini
 - High-quality audio generation with multi-speaker TTS
@@ -137,6 +144,7 @@ vite build && firebase deploy --only hosting
 ```
 users/{uid}/
 ├── words/{wordId}          — vocabulary words and dialogs (SRS state, audio URL)
+├── articles/{articleId}    — Read tab texts, remembered words, audio URL
 ├── mistakes/{mistakeId}    — grammar corrections logged by the Coach
 └── settings                — API key, TTS mode, playback rate, auto-save
 ```
@@ -149,13 +157,15 @@ src/
 │   ├── Coach.jsx       — Coach tab (voice/text input, chat UI, mistake tracking)
 │   ├── Generate.jsx    — Generate tab (AI text and dialog generation)
 │   ├── Login.jsx       — Auth screen
+│   ├── Read.jsx        — Read tab (generated texts, word lookup, listening)
 │   ├── Settings.jsx    — Settings tab
 │   └── WordList.jsx    — My Words tab (SRS review, playlist, word cards)
 ├── lib/
+│   ├── article.js      — Text helpers for the Read tab
 │   ├── coach.js        — Gemini coaching integration (multi-turn, audio input)
 │   ├── db.js           — Firestore CRUD operations
 │   ├── firebase.js     — Firebase app initialisation
-│   ├── gemini.js       — Text and dialog generation
+│   ├── gemini.js       — Text, dialog and article generation, word explanations
 │   ├── srs.js          — Spaced repetition logic
 │   ├── storage.js      — localStorage helpers (settings, streak)
 │   └── tts.js          — TTS: device (Web Speech API) and Gemini
