@@ -47,6 +47,8 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 - Offline, the app opens from its cache and waits for a connection, since a rating could not be saved. Opening the route never rates a card
 - `/coach` opens Coach. `/coach?assignment=YYYY-MM-DD` opens the day’s exercise with a brief and a Start button
 - The exercise survives sign-in. Opening it never sends a message; a link from an earlier day offers today’s exercise instead
+- **My Words** offers the day’s exercise in the plan card even before anything is saved, also to a learner with no plan and no Astra. Tapping it opens Coach; only **Start** there saves it
+- After a release, an installed app that is already open loads the new copy by itself, once, at the address it was opened with, so a launch route is kept
 
 ## Tech Stack
 
@@ -214,15 +216,16 @@ src/
 │   ├── Settings.jsx    — Settings tab
 │   └── WordList.jsx    — My Words tab (SRS review, playlist, word cards)
 ├── lib/
-│   ├── activity.js     — Active time and the plan, counters and exercise of the day
-│   ├── assignments.js  — The day’s exercise: loading, creating once, counting replies
+│   ├── activity.js     — Active time and the plan, counters, exercise and suggestion of the day
+│   ├── assignments.js  — The day’s exercise: suggested live, loaded, created once, replies counted
 │   ├── coach.js        — Gemini coaching integration (multi-turn, audio input)
 │   ├── db.js           — Firestore CRUD operations
 │   ├── firebase.js     — Firebase app initialisation
 │   ├── gemini.js       — Text and dialog generation
 │   ├── srs.js          — Spaced repetition logic
 │   ├── storage.js      — localStorage helpers (settings, streak)
-│   └── tts.js          — TTS: device (Web Speech API) and Gemini
+│   ├── tts.js          — TTS: device (Web Speech API) and Gemini
+│   └── update.js       — Loads the new copy of a release into an open app, once
 ├── App.jsx             — Root component, tab navigation, auth state
 └── index.css           — All styles (CSS variables, dark mode)
 ```
@@ -240,6 +243,10 @@ Astra suggests a specific exercise, Svenska opens it, and both show whether it w
 `users/{uid}/practiceAssignments/{local date}` holds `schema`, a deterministic `id`, `date`, `scenarioId`, `focusCategory`, `reasonCode`, the coach-turn `target` of that moment and `createdAt`. It is created once in a transaction, so two devices that start at the same moment end with the same exercise, and it is never edited: retries, plan edits, language changes and later activity leave it alone. A reply is one document under `turns/`, named after the learner’s message, so a retried or duplicated write counts once. Only replies made after **Start** in that exercise count, and only once Maja has answered. Ordinary Coach chat never counts. A reply that lands after midnight still belongs to the exercise that was started; the ordinary day counters follow the calendar day as before.
 
 The exercise is chosen from the local date, the day before, and corrections filed under a known category: the same category on two different days within 14 days selects a situation that practises it, with a reason the learner can read. Corrections without a category are unknown and do not count. Corrections, their text and the vocabulary stay in the account; only the category leaves it. The checklist shows the exercise in place of the plain Maja row and still shows it to a learner who saved no plan. Completion measures participation, not mastery.
+
+Until an exercise is saved, **My Words** offers the day’s suggestion in the same place. The offer follows the same rules live, so it names the exercise Astra would name. It is never counted: the plain Maja row stays and the plan keeps its four tasks. It is shown to everyone, including a learner who has no plan. Tapping it opens Coach on today, where **Start** is what saves the exercise.
+
+After a release, the copy in an installed app is replaced in the background. A page that is already open keeps running the old copy until it is loaded again, so it loads itself again, once, as soon as the new copy takes over (`src/lib/update.js`). It loads the address the app was opened with rather than the address in the bar, because a launch route leaves the bar once it has done its work. A first visit, which has no older copy, is not loaded again.
 
 The server uses FirebaseServerApp with a Svenska Firebase ID token, the same owner rules as the website, and a Cloud Run runtime identity with no project roles. The Android client uses X-Svenska-Authorization with a Bearer value to keep the application credential separate from Cloud Run IAM. No credential belongs in the URL or repository. The website deployment does not deploy the service. Run the web tests from the project root and deploy changes to the service separately from the mcp directory.
 

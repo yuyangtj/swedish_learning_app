@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-const fire = vi.hoisted(() => ({ auth: { currentUser: { uid: 'u1' } }, setDoc: vi.fn(), onSnapshot: vi.fn() }))
+const fire = vi.hoisted(() => ({ auth: { currentUser: { uid: 'u1' } }, setDoc: vi.fn(), onSnapshot: vi.fn(),
+  watchExercise: vi.fn(), watchSuggestion: vi.fn() }))
 vi.mock('../lib/firebase.js', () => ({ auth: fire.auth, db: {} }))
+vi.mock('../lib/assignments.js', () => ({
+  watchExercise: (...a) => fire.watchExercise(...a), watchSuggestion: (...a) => fire.watchSuggestion(...a) }))
 vi.mock('firebase/firestore', () => ({
   doc: (_db, ...path) => path.join('/'),
   increment: n => ({ add: n }),
@@ -9,8 +12,9 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: (...a) => fire.onSnapshot(...a)
 }))
 
-import { startActiveTime, holdActive, trackAudio, IDLE_MS } from '../lib/activity.js'
+import { startActiveTime, holdActive, trackAudio, usePractice, IDLE_MS } from '../lib/activity.js'
 import { logActivity, watchDay } from '../lib/progress.js'
+import { renderHook, act } from '@testing-library/react'
 
 let visible, save, stop
 const show = state => { visible = state; document.dispatchEvent(new Event('visibilitychange')) }
@@ -26,6 +30,8 @@ beforeEach(() => {
   fire.auth.currentUser = { uid: 'u1' }
   fire.setDoc.mockReset().mockResolvedValue()
   fire.onSnapshot.mockReset()
+  fire.watchExercise.mockReset().mockReturnValue(() => {})
+  fire.watchSuggestion.mockReset().mockReturnValue(() => {})
 })
 afterEach(() => { stop?.(); vi.useRealTimers(); vi.restoreAllMocks() })
 
@@ -134,3 +140,39 @@ describe('watchDay()', () => {
     expect(seen.mock.calls).toEqual([[{}], [{ seconds: 95 }]])
   })
 })
+
+describe('usePractice()', () => {
+  // The watcher keeps its callback, so a reading arrives only when the test says so.
+  let reading
+  beforeEach(() => {
+    reading = null
+    fire.watchSuggestion.mockImplementation((_day, cb) => { reading = cb; return () => {} })
+  })
+  const show = uid => renderHook(({ uid }) => usePractice(uid), { initialProps: { uid } })
+  it('offers the day’s suggestion for the account and the day it was read for', () => {
+    const { result, rerender, unmount } = show('u1')
+    expect(result.current.suggestion).toBeNull()
+    expect(result.current.date).toBe('2027-01-05')
+    expect(fire.watchSuggestion).toHaveBeenLastCalledWith('2027-01-05', expect.any(Function))
+    act(() => reading({ scenarioId: 'ordering-lunch' }))
+    expect(result.current.suggestion).toEqual({ scenarioId: 'ordering-lunch' })
+    // Another account has read nothing yet, and never sees this one's answer.
+    rerender({ uid: 'u2' })
+    expect(result.current.suggestion).toBeNull()
+    act(() => reading({ scenarioId: 'ask-directions' }))
+    expect(result.current.suggestion).toEqual({ scenarioId: 'ask-directions' })
+    // A new day starts cleanly.
+    vi.setSystemTime(new Date(2027, 0, 6, 12, 0, 0))
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(fire.watchSuggestion).toHaveBeenLastCalledWith('2027-01-06', expect.any(Function))
+    expect(result.current.suggestion).toBeNull()
+    expect(result.current.date).toBe('2027-01-06')
+    // Signed out, nothing is followed.
+    const followed = fire.watchSuggestion.mock.calls.length
+    rerender({ uid: undefined })
+    expect(result.current.suggestion).toBeNull()
+    expect(fire.watchSuggestion).toHaveBeenCalledTimes(followed)
+    unmount()
+  })
+})
+

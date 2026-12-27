@@ -29,7 +29,13 @@ export function watchExercise(date, callback) {
   return () => { stopTurns?.(); stop() }
 }
 
-// What choosing an exercise needs. Corrections are read for their category only.
+// Earlier exercises that count: a real day and a scenario that still exists.
+const recentOf = snap => snap.docs.map(d => d.data()).filter(d => validDate(d?.date) && scenario(d?.scenarioId))
+  .map(d => ({ date: d.date, scenarioId: d.scenarioId }))
+// Corrections are read for their category and day only.
+const mistakesOf = snap => snap.docs.map(d => d.data()).map(m => ({ category: m?.category, date: m?.date }))
+
+// What choosing an exercise needs.
 export async function exerciseContext(date) {
   const uid = auth.currentUser?.uid
   if (!uid) return null
@@ -43,17 +49,30 @@ export async function exerciseContext(date) {
   ])
   return {
     date,
-    recent: history.docs.map(d => d.data()).filter(d => validDate(d?.date) && scenario(d?.scenarioId))
-      .map(d => ({ date: d.date, scenarioId: d.scenarioId })),
-    mistakes: mistakes.docs.map(d => d.data()).map(m => ({ category: m?.category, date: m?.date })),
+    recent: recentOf(history),
+    mistakes: mistakesOf(mistakes),
     plan: plan.data() ?? null,
     existing: current.data() ?? null
   }
 }
 
-export async function suggestExercise(date = today()) {
-  const found = await exerciseContext(date)
-  return found ? suggestionView(suggest(found)) : null
+// Follows what chooses the day's exercise, so the plan can offer it before anything is saved, and
+// keeps offering the same one Astra would name. Reads only.
+export function watchSuggestion(date, callback) {
+  const uid = auth.currentUser?.uid
+  if (!uid) return () => {}
+  const root = doc(db, 'users', uid)
+  // Nothing is reported until both lists are in, so the first answer is already the right one.
+  const parts = {}
+  const report = () => { if (parts.recent && parts.mistakes) callback(suggestionView(suggest({ date, ...parts }))) }
+  const stop = [
+    onSnapshot(query(collection(root, 'practiceAssignments'),
+      where('date', '>=', shiftDate(date, -HISTORY_DAYS)), where('date', '<', date)),
+    snap => { parts.recent = recentOf(snap); report() }, () => { parts.recent = []; report() }),
+    onSnapshot(query(collection(root, 'mistakes'), where('createdAt', '>=', shiftDate(date, -MISTAKE_DAYS) + 'T00:00:00.000Z')),
+    snap => { parts.mistakes = mistakesOf(snap); report() }, () => { parts.mistakes = []; report() })
+  ]
+  return () => stop.forEach(off => off())
 }
 
 // What /coach?assignment=date opens. A link outlives its day, so the date comes first. Nothing is

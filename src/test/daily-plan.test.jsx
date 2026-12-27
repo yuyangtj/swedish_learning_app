@@ -65,4 +65,35 @@ describe('daily assignments', () => {
     expect(screen.getByText('0 of 1 done')).toBeInTheDocument()
     expect(screen.queryByText('Review due cards')).toBeNull()
   })
+  it('offers the day’s exercise without counting it, and opens it in Coach', () => {
+    const start = vi.fn()
+    const suggestion = { scenarioId: 'ordering-lunch', title: { en: 'Order lunch' }, reason: { code: 'rotation', category: null } }
+    const show = assignment => <DailyPlan plan={plan} due={21} day={{}} start={start} suggestion={suggestion} assignment={assignment} />
+    const { rerender } = render(show(null))
+    expect(screen.getByText('Today’s exercise: Order lunch')).toBeInTheDocument()
+    expect(screen.getByText('Suggested')).toBeInTheDocument()
+    // The plain task stays, and the offer is not a fifth thing to do.
+    expect(screen.getByText('Get replies from Maja')).toBeInTheDocument()
+    expect(screen.getByText('0 of 4 done')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Today’s exercise: Order lunch'))
+    expect(start.mock.calls.flat()).toEqual(['suggested'])
+    // The same place: once the exercise is saved, it replaces the offer and the plain task.
+    rerender(show(exercise(1)))
+    expect(screen.queryByText('Suggested')).toBeNull()
+    expect(screen.queryByText('Today’s exercise: Order lunch')).toBeNull()
+    expect(screen.queryByText('Get replies from Maja')).toBeNull()
+    expect(screen.getByText('1 / 3')).toBeInTheDocument()
+    expect(screen.getByText('0 of 4 done')).toBeInTheDocument()
+  })
+  it('offers the exercise to a learner without a plan, with nothing to count', () => {
+    const start = vi.fn()
+    render(<DailyPlan plan={null} due={0} day={{}} start={start}
+      suggestion={{ scenarioId: 'ask-directions', title: { en: 'Ask for directions' } }} />)
+    expect(screen.getByText('Today’s exercise: Ask for directions')).toBeInTheDocument()
+    expect(screen.getByText('Suggested')).toBeInTheDocument()
+    expect(screen.queryByText(/done/)).toBeNull()
+    expect(screen.queryByText('Review due cards')).toBeNull()
+    fireEvent.click(screen.getByText('Today’s exercise: Ask for directions'))
+    expect(start.mock.calls.flat()).toEqual(['suggested'])
+  })
 })

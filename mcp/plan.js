@@ -29,12 +29,20 @@ export function checklist(plan, day, due) {
 }
 
 // A dated exercise takes the place of the plain coach task. It is the day's own record, so it is
-// still shown to a learner who has saved no recurring plan.
-export function dailyTasks(plan, day, due, exercise = null) {
+// still shown to a learner who has saved no recurring plan. Before anything is saved, the day's
+// suggestion is offered in the same place. It is only offered: the plain task stays and the
+// suggestion is never counted. Starting it, in Coach, is what saves it.
+export function dailyTasks(plan, day, due, exercise = null, suggestion = null) {
   const tasks = checklist(plan, day, due)
-  if (!exercise) return tasks
-  const row = { key: 'assignment', label: exercise.title?.en ?? 'Today’s exercise',
-    value: exercise.turns, target: exercise.target, done: exercise.done }
+  // The exercise sits where the plain coach task would be.
   const at = tasks.findIndex(t => t.key === 'coachTurns')
-  return at < 0 ? [row, ...tasks] : tasks.map(t => t.key === 'coachTurns' ? row : t)
+  if (exercise) {
+    const row = { key: 'assignment', label: exercise.title?.en ?? 'Today’s exercise',
+      value: exercise.turns, target: exercise.target, done: exercise.done }
+    return at < 0 ? [row, ...tasks] : tasks.map(t => t.key === 'coachTurns' ? row : t)
+  }
+  if (!suggestion?.scenarioId) return tasks
+  const row = { key: 'suggested', suggested: true, done: false,
+    label: suggestion.title?.en ? `Today’s exercise: ${suggestion.title.en}` : 'Today’s exercise' }
+  return at < 0 ? [row, ...tasks] : tasks.flatMap(t => t.key === 'coachTurns' ? [row, t] : [t])
 }

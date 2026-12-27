@@ -200,7 +200,8 @@ export default function WordList({ practice, coach }) {
         start={key => {
           if (key === 'reviews') setReviewMode(true)
           if (key === 'coachTurns') coach()
-          if (key === 'assignment') coach(practice.day)
+          // The exercise opens in Coach on its own day. A suggestion is saved only by Start there.
+          if (key === 'assignment' || key === 'suggested') coach(practice.date)
           if (key === 'newWords') wordInput.current?.focus()
         }} />}
       <form className="add-form" onSubmit={handleAdd}>
