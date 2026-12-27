@@ -13,6 +13,7 @@
 - [ ] **Add db.js integration tests** — mock Firestore and verify `updateWordAudio` patches the right doc.
 
 ## Features
+- [x] **Course production & publish pipeline** — Node.js scripts in `pipeline/` use Gemini to generate scripts, TTS audio, ffmpeg videos, upload to YouTube, and publish a course catalog to Firestore. New **Courses** tab in the app browses lessons and imports vocabulary.
 - [ ] **Daily review reminder** — Web Push notification or at least a badge on the PWA icon showing how many cards are due.
 - [ ] **Bulk actions in My Words** — select multiple words to delete or regenerate audio in one go.
 - [ ] **Export / import** — download all words as JSON for backup; import from JSON to restore or migrate.
