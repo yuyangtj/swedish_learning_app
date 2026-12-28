@@ -147,3 +147,19 @@ test('a request without a sign-in is refused before any document is touched', as
   await denied(() => anonymous.store.create('2027-03-12', null))
   await denied(() => anonymous.store.save({ minutes: 20, reviews: 10, newWords: 1, coachTurns: 3 }))
 })
+
+test('learning snapshot keeps yesterday separate and sends no corrections', async () => {
+  const uid = 'learner-' + run
+  const {db, store} = await signedIn(uid)
+  await store.save({minutes: 20, reviews: 10, newWords: 1, coachTurns: 3})
+  const yesterday = await store.create('2027-03-09', 'ordering-lunch')
+  for (const date of ['2027-03-09','2027-03-10']) {
+    await setDoc(doc(db,'users',uid,'mistakes',date), {date, category:'verb_tense', original:'private correction', createdAt:date+'T12:00:00Z'})
+  }
+  const out = (await call('svenska_learning', {date:'2027-03-10'},store)).result.structuredContent
+  assert.deepEqual(out.patterns, [{category:'verb_tense', days:2}])
+  assert.equal(out.previous.id,yesterday.record.id)
+  assert.equal(out.suggestion.scenarioId,'reschedule-meeting')
+  assert.equal(out.tasks.length,4)
+  assert.equal(JSON.stringify(out).includes('private correction'),false)
+})

@@ -212,7 +212,8 @@ describe('following the day’s exercise', () => {
   // onSnapshot(ref, next, failed): the test fires next itself.
   const listen = () => {
     const listeners = {}
-    fire.onSnapshot.mockImplementation((ref, next, failed) => { listeners[ref] = { next, failed }; return vi.fn() })
+    fire.onSnapshot.mockImplementation((ref, next, failed) => { if (Array.isArray(ref)) expect(ref[1]).toEqual(['assignmentId', '==', saved.id])
+      listeners[Array.isArray(ref) ? ref[0] : ref] = { next, failed }; return vi.fn() })
     return listeners
   }
   it('reports nothing until an exercise is saved, then its replies as they arrive', () => {
@@ -285,3 +286,12 @@ describe('following what chooses the day’s exercise', () => {
   })
 })
 
+
+it('resumes only a saved previous day with an explicit request', async () => {
+  fire.today = '2027-03-11'
+  fire.getDoc.mockResolvedValue({data: () => saved})
+  expect((await loadExercise(date)).kind).toBe('stale')
+  expect((await loadExercise(date, true)).view.id).toBe(saved.id)
+  expect((await loadExercise('2027-03-09', true)).kind).toBe('stale')
+  expect(fire.runTransaction).not.toHaveBeenCalled()
+})

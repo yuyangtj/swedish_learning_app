@@ -32,6 +32,16 @@ export function account(db, uid) {
     }
   }
   return {
+    async learning(date) {
+      const previous = shiftDate(date, -1)
+      const [history, mistakes] = await Promise.all([earlier(date), corrections(date)])
+      const record = history.docs.find(d => d.id === previous)?.data()
+      const turns = assignmentView(record) ? (await count(previous, record.id)).data().count : 0
+      return { date, previous: assignmentView(record, turns),
+        recent: history.docs.map(d => d.data()).filter(d => validDate(d?.date) && scenario(d?.scenarioId))
+          .map(({ date, scenarioId }) => ({ date, scenarioId })),
+        mistakes: mistakes.docs.map(d => d.data()).map(({ category, date }) => ({ category, date })) }
+    },
     save: plan => setDoc(daily, plan),
     context,
     turns: count,
