@@ -27,22 +27,10 @@ export default function WordList({ practice, coach }) {
   const [streak, setStreak] = useState(() => getStreak().count)
   const [playlist, setPlaylist] = useState(null) // null = off, array = active
   const [visibleCount, setVisibleCount] = useState(30)
-  const sentinelRef = useRef(null)
   const audioRef = useRef(null)
 
   // Reset visible count when search changes
   useEffect(() => { setVisibleCount(30) }, [search])
-
-  // Auto-load more when sentinel enters viewport
-  useEffect(() => {
-    const el = sentinelRef.current
-    if (!el) return
-    const observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) setVisibleCount(n => n + 20)
-    }, { rootMargin: '200px' })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [sentinelRef.current])
 
   async function load() {
     setLoading(true)
@@ -315,9 +303,8 @@ export default function WordList({ practice, coach }) {
             )}
           </ul>
           {visible.length < filtered.length && (
-            <div ref={sentinelRef} className="load-more-sentinel">
-              Loading more…
-            </div>
+            // The key makes a new row after each batch, so one still in view loads the next batch too.
+            <LoadMore key={visibleCount} onVisible={() => setVisibleCount(n => n + 20)} />
           )}
         </>
         )
@@ -328,6 +315,24 @@ export default function WordList({ practice, coach }) {
       )}
     </div>
   )
+}
+
+// ── Load More ───────────────────────────────────────────────────────────────
+
+// The last row of a list that has more words. It asks for them once, when it scrolls near the view.
+// It is a component of its own so that observing starts exactly when the row appears.
+function LoadMore({ onVisible }) {
+  const row = useRef(null)
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return
+      observer.disconnect()
+      onVisible()
+    }, { root: row.current.closest('.main'), rootMargin: '200px' }) // .main is what scrolls
+    observer.observe(row.current)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={row} className="load-more-sentinel">Loading more…</div>
 }
 
 // ── Review Notice ───────────────────────────────────────────────────────────
