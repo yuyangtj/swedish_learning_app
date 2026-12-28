@@ -1,5 +1,5 @@
 import { limits, validPlan, checklist, counts } from './plan.js'
-import { assignmentView, suggestionView, suggest, validDate } from './assignment.js'
+import { assignmentView, recurringPatterns, suggestionView, suggest, validDate } from './assignment.js'
 import { scenario, scenarioIds } from './scenarios.js'
 
 const date = { type: 'string', format: 'date', description: 'Local calendar day, YYYY-MM-DD' }
@@ -14,6 +14,7 @@ function tool(name, description, properties, readOnlyHint, required = Object.key
     annotations: { readOnlyHint, destructiveHint: false, idempotentHint: true, openWorldHint: false } }
 }
 export const tools = [
+  tool('svenska_learning', 'Read the shared checklist, exercise, recurring correction categories and previous exercise. No transcripts.', { date }, true),
   tool('svenska_progress', 'Read daily practice totals, the due count, the day’s checklist and the exercise saved for that day.', { date }, true),
   tool('svenska_suggest_assignment', 'Suggest a Swedish exercise for the day with a short reason, or return the exercise already saved for it. Reads only; nothing is saved.', { date }, true),
   tool('svenska_create_assignment', 'Save the day’s Swedish exercise when the learner asks to start it. An exercise already saved for that day is returned as it is.', { date, scenarioId }, false, ['date']),
@@ -45,7 +46,7 @@ export async function dispatch(message, store) {
     structuredContent = { saved: true }
   } else {
     if (!validDate(args.date)) return error(-32602, 'Invalid date')
-    if (spec.name === 'svenska_progress') {
+    if (spec.name === 'svenska_progress' || spec.name === 'svenska_learning') {
       const from = new Date(Date.parse(args.date) - 400 * 86400000).toISOString().slice(0, 10)
       const { rows, due, plan, assignment } = await store.read(from, args.date)
       const days = rows.filter(d => validDate(d.date) && d.date >= from && d.date <= args.date)
@@ -54,6 +55,12 @@ export async function dispatch(message, store) {
       // Optional, so a client from before exercises still reads everything else as before.
       const exercise = assignment?.record && assignmentView(assignment.record, assignment.turns)
       if (exercise) structuredContent.assignment = exercise
+      if (spec.name === 'svenska_learning') {
+        const learning = await store.learning(args.date)
+        structuredContent.patterns = recurringPatterns(args.date, learning.mistakes)
+        if (learning.previous) structuredContent.previous = learning.previous
+        if (!exercise) structuredContent.suggestion = suggestionView(suggest(learning))
+      }
     } else if (spec.name === 'svenska_suggest_assignment') {
       const found = await store.context(args.date)
       structuredContent = { date: args.date,

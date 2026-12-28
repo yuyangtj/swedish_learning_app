@@ -25,6 +25,8 @@ export default function App() {
   const [tab, setTab] = useState(() => coachRequested(window.location.pathname) ? 'coach' : 'words')
   // The exercise named by /coach?assignment=…, kept through sign-in and cleared when Coach is left.
   const [assigned, setAssigned] = useState(() => requestedAssignment())
+  const [direct, setDirect] = useState(() => coachRequested(window.location.pathname) &&
+    new URLSearchParams(window.location.search).get('start') === '1')
   const [dark, setDark] = useState(() => localStorage.getItem('sv_theme') === 'dark')
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export default function App() {
     return () => window.removeEventListener('online', flushTurns)
   }, [user?.uid])
 
-  const openTab = id => { setTab(id); if (id !== 'coach') setAssigned(null) }
+  const openTab = id => { setTab(id); if (id !== 'coach') { setAssigned(null); setDirect(false) } }
 
   useActiveTime(!!user && tab !== 'settings')
   const practice = usePractice(user?.uid)
@@ -71,7 +73,7 @@ export default function App() {
           coach={date => { setAssigned(date ?? null); setTab('coach') }} />}
         {tab === 'generate' && <Generate />}
         {tab === 'courses' && <Courses />}
-        {tab === 'coach' && <Coach setTab={openTab} assigned={assigned} />}
+        {tab === 'coach' && <Coach key={user.uid} setTab={openTab} assigned={assigned} direct={direct} />}
         {tab === 'settings' && <Settings />}
       </main>
 

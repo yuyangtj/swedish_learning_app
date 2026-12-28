@@ -250,7 +250,7 @@ describe('how Maja talks', () => {
     expect(await screen.findByText('Hej och välkommen! Vad kan jag få för dig?')).toBeInTheDocument()
     expect(state.turn).not.toHaveBeenCalled()
     expect(state.log).not.toHaveBeenCalled()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Show English' })[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Show English' }))
     expect(screen.getByText('Hi, and welcome! What can I get for you?')).toBeInTheDocument()
   })
 
@@ -284,3 +284,35 @@ describe('how Maja talks', () => {
   })
 })
 
+it('does not credit an ordinary message sent before starting while the reply is pending', async () => {
+  let finish
+  state.turn.mockImplementationOnce(() => new Promise(resolve => {finish=resolve}))
+  render(<Coach setTab={vi.fn()} assigned={date} />)
+  const startButton=await screen.findByText('Start exercise')
+  fireEvent.change(screen.getByPlaceholderText('Or type Swedish here…'), {target:{value:'Hej'}})
+  fireEvent.click(screen.getByTitle('Send'))
+  await waitFor(()=>expect(state.turn).toHaveBeenCalledTimes(1))
+  expect(state.turn.mock.calls[0][0].rolePlay).toBe(false)
+  fireEvent.click(startButton)
+  await act(async()=>finish(answer))
+  expect(state.log).toHaveBeenCalledTimes(1)
+  expect(state.record).not.toHaveBeenCalled()
+})
+
+it('enters a saved exercise once from Astra without sending a message', async () => {
+  render(<Coach setTab={vi.fn()} assigned={date} direct />)
+  await screen.findByText('Hej och välkommen! Vad kan jag få för dig?')
+  expect(screen.queryByText('Start exercise')).toBeNull()
+  expect(screen.queryByText(/Jag är Maja/)).toBeNull()
+  expect(state.create).not.toHaveBeenCalled()
+  expect(state.turn).not.toHaveBeenCalled()
+  expect(state.record).not.toHaveBeenCalled()
+  await send()
+  expect(state.record).toHaveBeenCalledTimes(1)
+})
+it('never saves a missing exercise on direct launch', async () => {
+  state.load.mockResolvedValue(missing())
+  render(<Coach setTab={vi.fn()} assigned={date} direct />)
+  await screen.findByText('Start exercise')
+  expect(state.create).not.toHaveBeenCalled()
+})

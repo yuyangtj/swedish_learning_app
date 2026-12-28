@@ -23,7 +23,7 @@ export function watchExercise(date, callback) {
     stopTurns?.(); stopTurns = null
     const record = snap.data()
     if (!assignmentView(record)) { callback(null); return }
-    stopTurns = onSnapshot(collection(dated(uid, date), 'turns'),
+    stopTurns = onSnapshot(query(collection(dated(uid, date), 'turns'), where('assignmentId', '==', record.id)),
       turns => callback(assignmentView(record, turns.size)), () => callback(assignmentView(record, 0)))
   }, () => callback(null))
   return () => { stopTurns?.(); stop() }
@@ -77,8 +77,16 @@ export function watchSuggestion(date, callback) {
 
 // What /coach?assignment=date opens. A link outlives its day, so the date comes first. Nothing is
 // saved by loading: a missing exercise is only suggested until the learner starts it.
-export async function loadExercise(date) {
+export async function loadExercise(date, resume = false) {
   if (!validDate(date)) return { kind: 'invalid', date }
+  if (resume && date === shiftDate(today(), -1)) {
+    const uid = auth.currentUser?.uid
+    if (!uid) return { kind: 'error', date }
+    try {
+      const view = assignmentView((await getDoc(dated(uid, date))).data())
+      return view?.date === date ? { kind: 'ready', date, view } : { kind: 'stale', date }
+    } catch { return { kind: 'error', date } }
+  }
   if (date !== today()) return { kind: date < today() ? 'stale' : 'future', date }
   try {
     const found = await exerciseContext(date)

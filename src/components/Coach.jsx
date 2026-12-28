@@ -182,7 +182,7 @@ function ExerciseBrief({ exercise, started, onStart, onRetry }) {
   const suggested = exercise.kind === 'missing' ? exercise.suggestion : null
   const view = saved ?? suggested
   return <section className={`coach-exercise${saved?.done ? ' done' : ''}`} aria-label="Today’s exercise">
-    <span className="coach-exercise-label">Today’s exercise</span>
+    <span className="coach-exercise-label">{exercise.date === today() ? 'Today’s exercise' : exercise.date}</span>
     {view && <>
       <div className="coach-exercise-head">
         <strong>{view.title.en}</strong>
@@ -200,7 +200,7 @@ function ExerciseBrief({ exercise, started, onStart, onRetry }) {
   </section>
 }
 
-export default function Coach({ setTab, assigned = null }) {
+export default function Coach({ setTab, assigned = null, direct = false }) {
   const [messages, setMessages] = useState([WELCOME])
   // The exercise from /coach?assignment=… or from the plan row: loading, ready, missing, or a note.
   const [exercise, setExercise] = useState(null)
@@ -261,9 +261,9 @@ export default function Coach({ setTab, assigned = null }) {
   const open = useCallback(date => {
     let live = true
     setExercise(date ? { kind: 'loading', date } : null)
-    if (date) loadExercise(date).then(found => live && setExercise(found))
+    if (date) (direct ? loadExercise(date, true) : loadExercise(date)).then(found => live && setExercise(found))
     return () => { live = false }
-  }, [])
+  }, [direct])
   useEffect(() => {
     setStarted(false); active.current = null
     return open(assigned)
@@ -279,6 +279,18 @@ export default function Coach({ setTab, assigned = null }) {
 
   const running = started && !!saved
   // Starting a suggested exercise saves it first, because the learner asked for it.
+  const begin = useCallback(current => {
+    if (active.current || current?.kind !== 'ready' || !current.view) return
+    const known = scenario(current.view.scenarioId)
+    active.current = { uid: auth.currentUser?.uid, id: current.view.id, date: current.view.date, goal: known?.goal }
+    setStarted(true)
+    if (known?.opening) setMessages(prev => [...prev, { id: -Date.now(), role: 'coach', reply: known.opening.sv,
+      english: known.opening.en, ...MAJA_SAID }])
+  }, [])
+  // An explicit launch may enter an existing exercise, never create one or send a message.
+  useEffect(() => {
+    if (direct && exercise?.date === assigned && exercise?.view?.date === assigned) begin(exercise)
+  }, [direct, assigned, exercise, begin])
   const start = async () => {
     let current = exercise
     if (current?.kind === 'missing') {
@@ -287,13 +299,7 @@ export default function Coach({ setTab, assigned = null }) {
       catch { setExercise({ ...current, failed: true }); return }
       setExercise(current)
     }
-    if (current?.kind !== 'ready' || !current.view) return
-    const known = scenario(current.view.scenarioId)
-    active.current = { uid: auth.currentUser?.uid, id: current.view.id, date: current.view.date, goal: known?.goal }
-    setStarted(true)
-    // Maja opens the scene herself, with a fixed line, so there is something to answer at once.
-    if (known?.opening) setMessages(prev => [...prev, { id: -Date.now(), role: 'coach', reply: known.opening.sv,
-      english: known.opening.en, ...MAJA_SAID }])
+    begin(current)
   }
 
   const saveGoal = () => {
@@ -324,8 +330,11 @@ export default function Coach({ setTab, assigned = null }) {
       const history = historyFromMessages(messagesRef.current)
       // An exercise lends the session its goal, and Maja plays her part in it. The learner's own
       // saved goal is left as it is.
-      const result = await coachTurn({ text, audioBlob, history, apiKey, goal: active.current?.goal ?? goalRef.current,
-        rolePlay: !!active.current, earlier: earlierRef.current })
+      const session = active.current
+      const sender = auth.currentUser?.uid
+      const result = await coachTurn({ text, audioBlob, history, apiKey, goal: session?.goal ?? goalRef.current,
+        rolePlay: !!session, earlier: earlierRef.current })
+      if (sender !== auth.currentUser?.uid) return
 
       setMessages(prev => {
         const updated = prev.map(m => {
@@ -340,7 +349,7 @@ export default function Coach({ setTab, assigned = null }) {
 
       logActivity({ coachTurns: 1 })
       // Only now, after Maja has really answered, does the reply count toward the exercise.
-      if (active.current) recordTurn(active.current, msgId)
+      if (session) recordTurn(session, msgId)
 
       // Silently persist any corrections to Firestore
       if (result.corrections?.length) {
@@ -493,7 +502,7 @@ export default function Coach({ setTab, assigned = null }) {
       <div className="coach-goal-bar">
         <button className="coach-goal-toggle" onClick={() => { setGoalDraft(goal); setGoalOpen(o => !o) }}>
           <Target size={14} />
-          <span>{running ? `Today’s exercise: ${saved.title.en}` : goal || 'Set a learning goal…'}</span>
+          <span>{running ? `${saved.date === today() ? "Today’s exercise" : saved.date}: ${saved.title.en}` : goal || 'Set a learning goal…'}</span>
           {goalOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
         <button
@@ -531,7 +540,7 @@ export default function Coach({ setTab, assigned = null }) {
 
       {/* Messages */}
       <div className="coach-messages" ref={scrollRef} style={{ display: view === 'chat' ? 'flex' : 'none' }}>
-        {messages.map((msg, i) => (
+        {messages.map((msg, i) => running && msg === WELCOME ? null : (
           <CoachMessage key={msg.id} msg={msg} onSpeak={handleSpeak} onSuggest={setDraft}
             ref={msg.role === 'coach' && i === messages.length - 1 ? newestRef : undefined} />
         ))}

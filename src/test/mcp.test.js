@@ -30,9 +30,9 @@ it('returns only counters and derives completion from today', async () => {
   expect(reply.result.structuredContent.tasks.map(t => t.done)).toEqual([false, true, false, false])
 })
 
-it('lists four tools and says which of them only read', () => {
+it('lists five tools and says which of them only read', () => {
   expect(tools.map(t => [t.name, t.annotations.readOnlyHint, t.annotations.destructiveHint])).toEqual([
-    ['svenska_progress', true, false], ['svenska_suggest_assignment', true, false],
+    ['svenska_learning', true, false], ['svenska_progress', true, false], ['svenska_suggest_assignment', true, false],
     ['svenska_create_assignment', false, false], ['svenska_set_plan', false, false]])
   const save = tools.find(t => t.name === 'svenska_create_assignment').inputSchema
   expect(save.required).toEqual(['date'])
@@ -113,4 +113,16 @@ it('adds the exercise to progress and leaves what earlier clients read as it was
   // So is a record that names no known exercise.
   store.read.mockResolvedValue({ due: 4, plan, rows, assignment: { record: { date, scenarioId: 'retired' }, turns: 2 } })
   expect(content(await request('svenska_progress', { date }, store))).toEqual(none)
+})
+
+it('shares only recurring category counts, the suggestion and the previous exercise', async () => {
+  const store = { read: async () => ({ due: 1, plan, rows: [] }), learning: async () => ({
+    date, recent: [], mistakes: [{ date, category: 'articles', original: 'secret' },
+      { date, category: 'articles' }, { date: '2027-03-09', category: 'articles' },
+      { date, category: 'word_order' }], previous: { turns: 2 } }) }
+  const result = content(await request('svenska_learning', {date}, store))
+  expect(result.patterns).toEqual([{category:'articles', days:2}])
+  expect(result.suggestion.reason.category).toBe('articles')
+  expect(result.previous.turns).toBe(2)
+  expect(JSON.stringify(result)).not.toContain('secret')
 })

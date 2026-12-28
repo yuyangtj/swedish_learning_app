@@ -26,7 +26,7 @@ export function shiftDate(date, days) {
 
 // The category that keeps coming back: at least MISTAKE_DAYS_NEEDED different days inside the
 // window. Records without a known category are unknown and do not count.
-export function repeatedCategory(date, mistakes = []) {
+export function recurringPatterns(date, mistakes = []) {
   const from = shiftDate(date, -(MISTAKE_DAYS - 1))
   const days = new Map()
   for (const mistake of mistakes) {
@@ -39,7 +39,12 @@ export function repeatedCategory(date, mistakes = []) {
   }
   // The most days first, then by name, so one history always gives one answer.
   return [...days].filter(([, seen]) => seen.size >= MISTAKE_DAYS_NEEDED)
-    .sort((a, b) => b[1].size - a[1].size || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))[0]?.[0] ?? null
+    .sort((a, b) => b[1].size - a[1].size || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([category, seen]) => ({ category, days: seen.size }))
+}
+
+export function repeatedCategory(date, mistakes = []) {
+  return recurringPatterns(date, mistakes)[0]?.category ?? null
 }
 
 // Chooses an exercise for a day from the day itself, earlier exercises and categorized corrections.
