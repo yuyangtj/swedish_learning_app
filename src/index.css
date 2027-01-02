@@ -413,6 +413,10 @@ html, body, #root {
 .phonon-voice label.btn { cursor: pointer; }
 .phonon-actions { display: flex; gap: 8px; }
 .phonon-actions .btn { flex: 1; }
+.phonon-pick { display: flex; flex-direction: column; gap: 4px; }
+.phonon-pick label { font-size: 13px; font-weight: 600; }
+.phonon-pick select { flex: 2; min-width: 0; }
+.phonon-pick .btn { padding: 10px 12px; font-size: 13px; }
 
 /* ── Playback speed ──────────────────────────────────────────── */
 .speed-options { display: flex; gap: 8px; flex-wrap: wrap; }

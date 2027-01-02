@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react'
-import { MODEL_PAGE, VOICE_FILES, downloadLink, importVoice, removeVoice, testVoice, voiceInstalled } from '../lib/phonon.js'
+import { MODEL_PAGE, VOICES, VOICE_FILES, downloadLink, importVoice, removeVoice, testVoice, voiceInstalled } from '../lib/phonon.js'
+import { playSample, stopSpeech } from '../lib/tts.js'
+
+const ROLES = [
+  ['voice', 'Words, texts and Coach'],
+  ['personA', 'Dialogs: Person A'],
+  ['personB', 'Dialogs: Person B']
+]
 
 const seconds = n => `${n.toFixed(1)} s`
 
-// Puts the Phonon voice on this device, and shows how fast it is here.
-export default function PhononVoice() {
+// Puts the Phonon voice on this device, shows how fast it is here and picks who speaks.
+export default function PhononVoice({ voices, onVoices, rate }) {
   const [status, setStatus] = useState('checking') // 'checking' | 'missing' | 'busy' | 'ready'
   const [speed, setSpeed] = useState(null)
   const [error, setError] = useState('')
 
+  useEffect(() => stopSpeech, [])
   useEffect(() => { voiceInstalled().then(yes => setStatus(yes ? 'ready' : 'missing')) }, [])
 
   async function run(action) {
@@ -17,6 +25,11 @@ export default function PhononVoice() {
     setError('')
     try { setSpeed(await action() ?? null) } catch (err) { setError(err.message) }
     setStatus(await voiceInstalled() ? 'ready' : 'missing')
+  }
+
+  function sample(voice) {
+    setError('')
+    playSample(voice, rate).catch(err => setError(err.message))
   }
 
   function choose(e) {
@@ -57,6 +70,20 @@ export default function PhononVoice() {
             The voice is on this device.
             {speed && ` It made ${seconds(speed.audio)} of speech in ${seconds(speed.took)}.`}
           </p>
+          {ROLES.map(([role, label]) => (
+            <div key={role} className="phonon-pick">
+              <label htmlFor={`phonon-${role}`}>{label}</label>
+              <div className="phonon-actions">
+                <select id={`phonon-${role}`} className="input" value={voices[role]}
+                  onChange={e => onVoices({ ...voices, [role]: e.target.value })}>
+                  {VOICES.map(voice => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
+                </select>
+                <button type="button" className="btn btn-secondary" aria-label={`Play sample: ${label}`}
+                  onClick={() => sample(voices[role])}>Play sample</button>
+              </div>
+            </div>
+          ))}
+          <p className="hint">Save Settings to use the voices you picked. Saved Gemini audio keeps its own voices.</p>
           <div className="phonon-actions">
             <button type="button" className="btn btn-secondary" onClick={() => run(testVoice)}>Test speed</button>
             <button type="button" className="btn btn-secondary" onClick={() => run(removeVoice)}>Remove voice</button>

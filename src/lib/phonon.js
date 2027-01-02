@@ -6,14 +6,34 @@
 
 import relaxedEngine from 'phonon-tts/wasm/phonon_tts_bg.wasm?url'
 import simdEngine from 'phonon-tts/wasm/phonon_tts_simd_bg.wasm?url'
+import saga from '../assets/voices/saga.safetensors?url'
+import lovisa from '../assets/voices/lovisa.safetensors?url'
+import maja from '../assets/voices/maja.safetensors?url'
+import fredrik from '../assets/voices/fredrik.safetensors?url'
+import gustav from '../assets/voices/gustav.safetensors?url'
+import mattias from '../assets/voices/mattias.safetensors?url'
 
 export const MODEL_PAGE = 'https://huggingface.co/gradium/phonon-40m-sv'
 export const VOICE_FILES = ['model.q8.gguf', 'config.json', 'tokenizer.json', 'default-voice.safetensors']
+
+// 'original' came with the imported files. The others come with the app.
+export const VOICES = [
+  { id: 'saga', label: 'Saga (female)', url: saga },
+  { id: 'lovisa', label: 'Lovisa (female)', url: lovisa },
+  { id: 'maja', label: 'Maja (female)', url: maja },
+  { id: 'fredrik', label: 'Fredrik (male)', url: fredrik },
+  { id: 'gustav', label: 'Gustav (male)', url: gustav },
+  { id: 'mattias', label: 'Mattias (male)', url: mattias },
+  { id: 'original', label: 'Original Phonon voice' }
+]
+// Who speaks: words, texts and Coach, then the two people in a dialog
+export const DEFAULT_VOICES = { voice: 'saga', personA: 'fredrik', personB: 'saga' }
+
 const CACHE = 'svenska-phonon-v1'
 const RECENT = 40
 
 let loading = null          // the one loaded model, as a promise
-const recent = new Map()    // text → WAV blob, so a repeated card plays at once
+const recent = new Map()    // voice and text → WAV blob, so a repeated card plays at once
 
 const address = name => `/__phonon/${name}`
 
@@ -58,6 +78,8 @@ export async function importVoice(list) {
   try {
     const store = await caches.open(CACHE)
     for (const name of VOICE_FILES) await store.put(address(name), new Response(files.get(name)))
+    // So every voice works offline later. A missing one is fetched when it is first used.
+    await keepVoices(store)
     return await testVoice()
   } catch (err) {
     await removeVoice()
@@ -73,22 +95,41 @@ export async function removeVoice() {
   await globalThis.caches?.delete(CACHE)
 }
 
+// A file of the app's own, from this browser's storage or else from the site, and then stored.
+async function kept(store, url) {
+  const saved = await store.match(url)
+  if (saved) return saved.blob()
+  const response = await fetch(url)
+  // The site answers an unknown address with its start page.
+  if (!response.ok || response.headers.get('content-type')?.includes('html')) throw new Error('The voice engine could not be downloaded.')
+  const blob = await response.blob()
+  await store.put(url, new Response(blob))
+  return blob
+}
+
+const keepVoices = store => Promise.allSettled(VOICES.filter(voice => voice.url).map(voice => kept(store, voice.url)))
+
+// Resolves to the voice to speak with: the chosen one, or the original when its file cannot be had.
+async function ready(tts, id) {
+  const url = VOICES.find(voice => voice.id === id)?.url
+  if (!url) return 'original'
+  if (tts.voices.includes(id)) return id
+  try {
+    await tts.addVoice(id, await kept(await caches.open(CACHE), url))
+    return id
+  } catch (err) {
+    console.warn(`Phonon voice ${id} is not available`, err)
+    return 'original'
+  }
+}
+
 // The engine comes with the app, but is too big to fetch for everyone. It is kept beside the voice so
 // speech works offline. The package picks one of the two builds, so both are needed. A release with
 // another engine has other addresses, and the old one is dropped.
 async function engine(store) {
   const wanted = [relaxedEngine, simdEngine]
-  const blobs = await Promise.all(wanted.map(async url => {
-    const saved = await store.match(url)
-    if (saved) return saved.blob()
-    const response = await fetch(url)
-    // The site answers an unknown address with its start page.
-    if (!response.ok || response.headers.get('content-type')?.includes('html')) throw new Error('The voice engine could not be downloaded.')
-    const blob = await response.blob()
-    await store.put(url, new Response(blob))
-    return blob
-  }))
-  const keep = [...wanted, ...VOICE_FILES.map(address)].map(url => new URL(url, location.href).href)
+  const blobs = await Promise.all(wanted.map(url => kept(store, url)))
+  const keep = [...wanted, ...VOICES.flatMap(voice => voice.url ?? []), ...VOICE_FILES.map(address)].map(url => new URL(url, location.href).href)
   for (const { url } of await store.keys()) if (!keep.includes(url)) await store.delete(url)
   return blobs
 }
@@ -106,7 +147,7 @@ async function load() {
     urls.relaxed = URL.createObjectURL(relaxed)
     urls.simd = URL.createObjectURL(simd)
     const { PhononTTS } = await import('phonon-tts')
-    return await PhononTTS.load({
+    const tts = await PhononTTS.load({
       lang: 'sv',
       cache: false, // already stored here
       wasmUrl: urls.relaxed,
@@ -115,9 +156,11 @@ async function load() {
         weights: { q8: urls['model.q8.gguf'] },
         config: urls['config.json'],
         tokenizer: urls['tokenizer.json'],
-        voices: { default: urls['default-voice.safetensors'] },
+        voices: { original: urls['default-voice.safetensors'] },
       },
     })
+    keepVoices(store) // for a model imported before the app had these voices
+    return tts
   } finally {
     for (const url of Object.values(urls)) URL.revokeObjectURL(url)
   }
@@ -142,18 +185,21 @@ export const asSentence = text => {
 export const sentences = text =>
   text.trim().split(/(?<=[.!?…]["”’)]*)\s+(?=["“”’(–-]*\s*[A-ZÅÄÖ0-9])|\n+/).filter(part => /[\p{L}\p{N}]/u.test(part))
 
-export async function phononBlob(text, signal) {
+export async function phononBlob(text, voice = DEFAULT_VOICES.voice, signal) {
   const spoken = asSentence(text)
-  const saved = recent.get(spoken)
+  const key = `${voice}\n${spoken}`
+  const saved = recent.get(key)
   if (saved) {
-    recent.delete(spoken)
-    recent.set(spoken, saved) // newest last
+    recent.delete(key)
+    recent.set(key, saved) // newest last
     return saved
   }
   const tts = await model()
-  const blob = await tts.synthWav(spoken, { signal })
+  const used = await ready(tts, voice)
+  const blob = await tts.synthWav(spoken, { voice: used, signal })
   if (signal?.aborted) return null // may be cut short
-  recent.set(spoken, blob)
+  if (used !== voice && voice !== 'original') return blob // the chosen voice may be there next time
+  recent.set(key, blob)
   if (recent.size > RECENT) recent.delete(recent.keys().next().value)
   return blob
 }

@@ -4,10 +4,12 @@ import { loadCloudSettings, saveCloudSettings } from '../lib/db.js'
 import { signOut } from 'firebase/auth'
 import { auth } from '../lib/firebase.js'
 import PhononVoice from './PhononVoice.jsx'
+import { DEFAULT_VOICES } from '../lib/phonon.js'
 
 export default function Settings() {
   const [apiKey, setApiKey] = useState('')
   const [ttsMode, setTtsMode] = useState('device')
+  const [phononVoices, setPhononVoices] = useState(DEFAULT_VOICES)
   const [playbackRate, setPlaybackRate] = useState(1.0)
   const [autoSave, setAutoSave] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -17,6 +19,7 @@ export default function Settings() {
     const local = getSettings()
     setApiKey(local.apiKey || '')
     setTtsMode(local.ttsMode || 'device')
+    setPhononVoices({ ...DEFAULT_VOICES, ...local.phononVoices })
     setPlaybackRate(local.playbackRate ?? 1.0)
     setAutoSave(local.autoSave ?? false)
 
@@ -27,6 +30,7 @@ export default function Settings() {
       saveSettings(merged)
       setApiKey(merged.apiKey || '')
       setTtsMode(merged.ttsMode || 'device')
+      setPhononVoices({ ...DEFAULT_VOICES, ...merged.phononVoices })
       setPlaybackRate(merged.playbackRate ?? 1.0)
       setAutoSave(merged.autoSave ?? false)
     }).catch(() => {}) // offline — local cache is fine
@@ -34,7 +38,7 @@ export default function Settings() {
 
   async function handleSave(e) {
     e.preventDefault()
-    const settings = { apiKey: apiKey.trim(), ttsMode, playbackRate, autoSave }
+    const settings = { apiKey: apiKey.trim(), ttsMode, phononVoices, playbackRate, autoSave }
     saveSettings(settings)
     saveCloudSettings(settings).catch(() => {}) // best-effort cloud sync
     setSaved(true)
@@ -91,7 +95,7 @@ export default function Settings() {
                 <p className="hint">A Swedish AI voice that runs on this device. Works offline once its files are imported, about 75 MB.</p>
               </div>
             </label>
-            {ttsMode === 'phonon' && <PhononVoice />}
+            {ttsMode === 'phonon' && <PhononVoice voices={phononVoices} onVoices={setPhononVoices} rate={playbackRate} />}
             <label className="radio-option">
               <input
                 type="radio"
