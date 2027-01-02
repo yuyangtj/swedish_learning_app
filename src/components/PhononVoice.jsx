@@ -39,6 +39,10 @@ export default function PhononVoice() {
               <span key={name}>{i > 0 && ', '}<a href={downloadLink(name)} target="_blank" rel="noreferrer">{name}</a></span>
             ))}
           </p>
+          <p className="hint">
+            The two .json files open as text instead of downloading. Go back, touch and hold the link, then choose <strong>Download link</strong>.
+            On a computer, right-click it and choose <strong>Save link as</strong>.
+          </p>
           <label className="btn btn-secondary">
             3. Import the four files
             <input type="file" multiple hidden onChange={choose} />
