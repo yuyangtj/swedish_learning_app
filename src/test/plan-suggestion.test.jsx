@@ -14,7 +14,7 @@ vi.mock('../lib/db.js', () => ({
 }))
 vi.mock('../lib/tts.js', () => ({
   speakOnDevice: vi.fn(), speakOnDevicePromise: vi.fn(), getGeminiAudioBlob: vi.fn(), getGeminiDialogAudioBlob: vi.fn(),
-  speakGemini: vi.fn()
+  speakGemini: vi.fn(), stopSpeech: vi.fn()
 }))
 vi.mock('../lib/progress.js', () => ({
   logActivity: vi.fn(),

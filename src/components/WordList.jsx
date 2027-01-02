@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { getWords, addWord, deleteWord, updateWordSrs, updateWord, updateWordAudio } from '../lib/db.js'
-import { speakOnDevice, speakOnDevicePromise, getGeminiAudioBlob, getGeminiDialogAudioBlob } from '../lib/tts.js'
+import { speakOnDevice, speakOnDevicePromise, getGeminiAudioBlob, getGeminiDialogAudioBlob, stopSpeech } from '../lib/tts.js'
 import { getSettings, getStreak, recordReview } from '../lib/storage.js'
 import { isDue, sortBySrs, srsLabel, levelLabel, daysUntilDue, SRS_MAX_LEVEL } from '../lib/srs.js'
 import { logActivity } from '../lib/progress.js'
@@ -69,7 +69,7 @@ export default function WordList({ practice, coach }) {
       audioRef.current.pause()
       audioRef.current = null
     }
-    window.speechSynthesis?.cancel()
+    stopSpeech()
     setSpeaking(null)
   }
 
@@ -106,6 +106,11 @@ export default function WordList({ practice, coach }) {
         updateWordAudio(word.id, word.swedish, blob)
           .then(audio_url => setWords(prev => prev.map(w => w.id === word.id ? { ...w, audio_url } : w)))
           .catch(() => {})
+      } else if (settings.ttsMode === 'phonon') {
+        // Making the audio takes a moment, so the card shows it and can be stopped. Stopped speech
+        // never resolves, so it cannot clear a card that started after it.
+        await speakOnDevicePromise(word.swedish, rate)
+        setSpeaking(null)
       } else {
         speakOnDevice(word.swedish, rate)
         setSpeaking(null)
@@ -716,7 +721,7 @@ function PlaylistBar({ words, onStop }) {
       audioRef.current.pause()
       audioRef.current = null
     }
-    window.speechSynthesis?.cancel()
+    stopSpeech()
   }
 
   function advance() {
@@ -768,7 +773,9 @@ function PlaylistBar({ words, onStop }) {
       if (audioRef.current) {
         audioRef.current.pause() // keep ref so we can resume
       } else {
-        window.speechSynthesis?.pause()
+        // Resuming starts the word again. Phonon speech has to stop, or it could begin while paused.
+        if (getSettings().ttsMode === 'phonon') stopSpeech()
+        else window.speechSynthesis?.pause()
       }
     }
   }

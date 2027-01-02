@@ -1,7 +1,83 @@
 import { trackAudio } from './activity.js'
+import { phononBlob, sentences } from './phonon.js'
+import { getSettings } from './storage.js'
+
+// What speakOnDevice and speakOnDevicePromise are saying now with the Phonon voice
+let current = null
+
+// Stops on-device speech, whichever voice is speaking
+export function stopSpeech() {
+  const stopped = current
+  current = null
+  stopped?.stop.abort()
+  stopped?.audio?.pause()
+  window.speechSynthesis?.cancel()
+}
+
+function play(speech, blob, playbackRate) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob)
+    const audio = trackAudio(new Audio(url))
+    const done = () => URL.revokeObjectURL(url)
+    speech.stop.signal.addEventListener('abort', done, { once: true })
+    speech.audio = audio
+    audio.playbackRate = playbackRate
+    audio.onended = () => { done(); resolve() }
+    audio.onerror = () => { done(); reject(new Error('The audio could not be played.')) }
+    audio.play().catch(err => { done(); reject(err) })
+  })
+}
+
+// Resolves when the speech ends, and never when stopSpeech or newer speech cut it off: whoever
+// stopped it has already moved on. Falls back to the built-in voice from the sentence that failed.
+async function speakPhonon(text, playbackRate, builtIn) {
+  stopSpeech()
+  const speech = { stop: new AbortController(), audio: null }
+  current = speech
+  const { signal } = speech.stop
+  const cutOff = new Promise(() => {})
+  const parts = sentences(text)
+  let blob = parts.length ? phononBlob(parts[0], signal) : null
+  for (let i = 0; i < parts.length; i++) {
+    // The next sentence is made while this one plays.
+    let next = null
+    try {
+      const ready = await blob
+      if (signal.aborted) return cutOff
+      if (i + 1 < parts.length) {
+        next = phononBlob(parts[i + 1], signal)
+        next.catch(() => {}) // handled on its own turn
+      }
+      await play(speech, ready, playbackRate)
+    } catch (err) {
+      if (signal.aborted) return cutOff
+      console.warn('Phonon voice failed, using the built-in voice', err)
+      speech.stop.abort()
+      if (current === speech) current = null
+      return builtIn(parts.slice(i).join(' '))
+    }
+    if (signal.aborted) return cutOff
+    blob = next
+  }
+  if (current === speech) current = null
+}
+
+const usesPhonon = () => getSettings().ttsMode === 'phonon'
 
 // On-device TTS — returns a Promise that resolves when speech ends
 export function speakOnDevicePromise(text, playbackRate = 1.0) {
+  if (usesPhonon()) return speakPhonon(text, playbackRate, rest => speakBuiltInPromise(rest, playbackRate))
+  return speakBuiltInPromise(text, playbackRate)
+}
+
+// On-device TTS with the voice chosen in Settings
+// preferMale: when true, picks a male Swedish voice if available (built-in voices only)
+export function speakOnDevice(text, playbackRate = 1.0, preferMale = false) {
+  if (usesPhonon()) speakPhonon(text, playbackRate, rest => speakBuiltIn(rest, playbackRate, preferMale))
+  else speakBuiltIn(text, playbackRate, preferMale)
+}
+
+function speakBuiltInPromise(text, playbackRate) {
   return new Promise(resolve => {
     if (!window.speechSynthesis) { resolve(); return }
     window.speechSynthesis.cancel()
@@ -18,9 +94,8 @@ export function speakOnDevicePromise(text, playbackRate = 1.0) {
   })
 }
 
-// On-device TTS via Web Speech API
-// preferMale: when true, picks a male Swedish voice if available
-export function speakOnDevice(text, playbackRate = 1.0, preferMale = false) {
+// Built-in voice via Web Speech API
+function speakBuiltIn(text, playbackRate, preferMale) {
   if (!window.speechSynthesis) {
     alert('Speech synthesis not supported in this browser.')
     return

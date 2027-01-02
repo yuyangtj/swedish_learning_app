@@ -37,7 +37,8 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 
 ### Settings
 - Bring your own Gemini API key (stored locally, never sent to any server other than Google)
-- TTS mode toggle: on-device (free, offline) or Gemini (higher quality)
+- TTS mode: the phone's built-in voice (free, offline), Phonon (a Swedish AI voice on the device, offline) or Gemini (needs a key and internet)
+- **Phonon voice** — the [model](https://huggingface.co/gradium/phonon-40m-sv) is gated and licensed CC BY-NC 4.0, so this repository and the site never include it. Accept its conditions on Hugging Face, download the four files Settings lists (about 75 MB) and import them. They stay in that browser, so each device needs its own import. Without them, or if Phonon fails, the built-in voice speaks. Settings shows how fast the voice is on the device
 - Playback speed control (0.5× – 1.5×)
 - Auto-save generated content
 
@@ -58,7 +59,7 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 | Auth & Database | Firebase Auth, Firestore |
 | File Storage | Firebase Cloud Storage |
 | AI / LLM | Google Gemini API (`@google/genai`) |
-| TTS | Gemini TTS + Web Speech API |
+| TTS | Gemini TTS, Web Speech API, Phonon (`phonon-tts`, WebAssembly) |
 | STT | Web Speech API (local) + Gemini audio input |
 | Video pipeline | Node.js scripts, ffmpeg, Gemini TTS, YouTube Data API |
 | Hosting | Firebase Hosting |
@@ -224,7 +225,8 @@ src/
 │   ├── gemini.js       — Text and dialog generation
 │   ├── srs.js          — Spaced repetition logic
 │   ├── storage.js      — localStorage helpers (settings, streak)
-│   ├── tts.js          — TTS: device (Web Speech API) and Gemini
+│   ├── phonon.js       — Phonon voice: import, offline storage and speech
+│   ├── tts.js          — TTS: device (Web Speech API or Phonon) and Gemini
 │   └── update.js       — Loads the new copy of a release into an open app, once
 ├── App.jsx             — Root component, tab navigation, auth state
 └── index.css           — All styles (CSS variables, dark mode)

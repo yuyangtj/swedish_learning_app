@@ -408,6 +408,11 @@ html, body, #root {
 .radio-option:has(input:checked) strong { color: #fff; }
 .radio-option input { margin-top: 3px; accent-color: var(--lime); }
 .radio-option strong { display: block; font-size: 14px; }
+.phonon-voice { display: flex; flex-direction: column; gap: 8px; padding: 0 4px 4px; }
+.phonon-voice a { color: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.phonon-voice label.btn { cursor: pointer; }
+.phonon-actions { display: flex; gap: 8px; }
+.phonon-actions .btn { flex: 1; }
 
 /* ── Playback speed ──────────────────────────────────────────── */
 .speed-options { display: flex; gap: 8px; flex-wrap: wrap; }

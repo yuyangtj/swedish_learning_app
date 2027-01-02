@@ -3,6 +3,7 @@ import { getSettings, saveSettings } from '../lib/storage.js'
 import { loadCloudSettings, saveCloudSettings } from '../lib/db.js'
 import { signOut } from 'firebase/auth'
 import { auth } from '../lib/firebase.js'
+import PhononVoice from './PhononVoice.jsx'
 
 export default function Settings() {
   const [apiKey, setApiKey] = useState('')
@@ -78,6 +79,19 @@ export default function Settings() {
                 <p className="hint">Uses your phone's built-in Swedish voice. No API key needed. Works offline.</p>
               </div>
             </label>
+            <label className="radio-option">
+              <input
+                type="radio"
+                value="phonon"
+                checked={ttsMode === 'phonon'}
+                onChange={() => setTtsMode('phonon')}
+              />
+              <div>
+                <strong>Phonon</strong>
+                <p className="hint">A Swedish AI voice that runs on this device. Works offline once its files are imported, about 75 MB.</p>
+              </div>
+            </label>
+            {ttsMode === 'phonon' && <PhononVoice />}
             <label className="radio-option">
               <input
                 type="radio"

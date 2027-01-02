@@ -8,7 +8,7 @@ vi.mock('../lib/db.js', () => ({
   addWord: vi.fn(), deleteWord: vi.fn(), updateWord: vi.fn(), updateWordAudio: vi.fn()
 }))
 vi.mock('../lib/tts.js', () => ({
-  speakOnDevice: vi.fn(), speakOnDevicePromise: vi.fn(), getGeminiAudioBlob: vi.fn(), getGeminiDialogAudioBlob: vi.fn()
+  speakOnDevice: vi.fn(), speakOnDevicePromise: vi.fn(), getGeminiAudioBlob: vi.fn(), getGeminiDialogAudioBlob: vi.fn(), stopSpeech: vi.fn()
 }))
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: (_auth, cb) => { store.listeners.push(cb); return () => {} },
