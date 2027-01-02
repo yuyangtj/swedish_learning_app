@@ -10,6 +10,9 @@ export default defineConfig({
     // The MCP service's own tests need the emulators: see mcp/package.json.
     include: ['src/**/*.test.{js,jsx}', 'pipeline/**/*.test.js'],
   },
+  // phonon-tts runs in a module worker that loads its WebAssembly relative to itself.
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['phonon-tts'] },
   plugins: [
     react(),
     VitePWA({
