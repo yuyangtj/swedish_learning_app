@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const voice = vi.hoisted(() => ({ blob: vi.fn() }))
 vi.mock('../lib/phonon.js', () => ({
+  DEFAULT_VOICES: { voice: 'saga', personA: 'fredrik', personB: 'saga' },
+  asSentence: text => text,
   phononBlob: (...a) => voice.blob(...a),
   sentences: text => text.split('|')
 }))
@@ -51,6 +53,25 @@ describe('on-device speech', () => {
     audios[1].onended(); await settle()
     expect(ended).toHaveBeenCalled()
     expect(speechSynthesis.speak).not.toHaveBeenCalled()
+  })
+
+  it('reads a dialog with a voice for each person', async () => {
+    const lines = [{ speaker: 'Person A', text: 'Hej!' }, { speaker: 'Person B', text: 'Hej hej!|Läget?' }]
+    const spoken = async () => {
+      voice.blob.mockClear()
+      speakOnDevice(lines); await settle()
+      audios.at(-1).onended(); await settle()
+      return voice.blob.mock.calls.map(([text, who]) => [text, who])
+    }
+    expect(await spoken()).toEqual([['Hej!', 'fredrik'], ['Hej hej!', 'saga'], ['Läget?', 'saga']])
+    saveSettings({ ttsMode: 'phonon', phononVoices: { personA: 'maja' } })
+    expect((await spoken())[0]).toEqual(['Hej!', 'maja'])
+  })
+
+  it('reads a dialog as one text with the built-in voice', () => {
+    saveSettings({ ttsMode: 'device' })
+    speakOnDevice([{ speaker: 'Person A', text: 'Hej!' }, { speaker: 'Person B', text: 'Hej hej!' }])
+    expect(speechSynthesis.speak.mock.calls[0][0].text).toBe('Hej! Hej hej!')
   })
 
   it('falls back to the built-in voice for what is left', async () => {

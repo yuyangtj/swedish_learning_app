@@ -109,7 +109,7 @@ export default function WordList({ practice, coach }) {
       } else if (settings.ttsMode === 'phonon') {
         // Making the audio takes a moment, so the card shows it and can be stopped. Stopped speech
         // never resolves, so it cannot clear a card that started after it.
-        await speakOnDevicePromise(word.swedish, rate)
+        await speakOnDevicePromise(word.type === 'dialog' && word.lines?.length ? word.lines : word.swedish, rate)
         setSpeaking(null)
       } else {
         speakOnDevice(word.swedish, rate)
@@ -746,10 +746,7 @@ function PlaylistBar({ words, onStop }) {
         audio.onended = () => { audioRef.current = null; if (!cancelled) advance() }
         try { await audio.play() } catch { if (!cancelled) advance() }
       } else {
-        const text = word.type === 'dialog'
-          ? (word.lines || []).map(l => l.text).join('. ')
-          : word.swedish
-        await speakOnDevicePromise(text, rate)
+        await speakOnDevicePromise(word.type === 'dialog' ? word.lines || [] : word.swedish, rate)
         if (!cancelled) advance()
       }
     }

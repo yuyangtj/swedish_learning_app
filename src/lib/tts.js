@@ -1,5 +1,5 @@
 import { trackAudio } from './activity.js'
-import { phononBlob, sentences } from './phonon.js'
+import { DEFAULT_VOICES, asSentence, phononBlob, sentences } from './phonon.js'
 import { getSettings } from './storage.js'
 
 // What speakOnDevice and speakOnDevicePromise are saying now with the Phonon voice
@@ -30,14 +30,15 @@ function play(speech, blob, playbackRate) {
 
 // Resolves when the speech ends, and never when stopSpeech or newer speech cut it off: whoever
 // stopped it has already moved on. Falls back to the built-in voice from the sentence that failed.
-async function speakPhonon(text, playbackRate, builtIn) {
+async function speakPhonon(said, playbackRate, builtIn) {
   stopSpeech()
   const speech = { stop: new AbortController(), audio: null }
   current = speech
   const { signal } = speech.stop
   const cutOff = new Promise(() => {})
-  const parts = sentences(text)
-  let blob = parts.length ? phononBlob(parts[0], signal) : null
+  const parts = cast(said)
+  const make = part => phononBlob(part.text, part.voice, signal)
+  let blob = parts.length ? make(parts[0]) : null
   for (let i = 0; i < parts.length; i++) {
     // The next sentence is made while this one plays.
     let next = null
@@ -45,7 +46,7 @@ async function speakPhonon(text, playbackRate, builtIn) {
       const ready = await blob
       if (signal.aborted) return cutOff
       if (i + 1 < parts.length) {
-        next = phononBlob(parts[i + 1], signal)
+        next = make(parts[i + 1])
         next.catch(() => {}) // handled on its own turn
       }
       await play(speech, ready, playbackRate)
@@ -54,7 +55,7 @@ async function speakPhonon(text, playbackRate, builtIn) {
       console.warn('Phonon voice failed, using the built-in voice', err)
       speech.stop.abort()
       if (current === speech) current = null
-      return builtIn(parts.slice(i).join(' '))
+      return builtIn(parts.slice(i).map(part => part.text).join(' '))
     }
     if (signal.aborted) return cutOff
     blob = next
@@ -62,19 +63,33 @@ async function speakPhonon(text, playbackRate, builtIn) {
   if (current === speech) current = null
 }
 
+// What is said, a text or the [{ speaker, text }] lines of a dialog, as sentences with their voices
+function cast(said) {
+  const chosen = { ...DEFAULT_VOICES, ...getSettings().phononVoices }
+  const lines = Array.isArray(said) ? said : [{ text: said }]
+  return lines.flatMap(({ speaker, text }) => {
+    const voice = speaker === 'Person A' ? chosen.personA : speaker === 'Person B' ? chosen.personB : chosen.voice
+    return sentences(text).map(sentence => ({ text: sentence, voice }))
+  })
+}
+
+// The built-in voice reads a dialog as one text.
+const plain = said => Array.isArray(said) ? said.map(line => asSentence(line.text)).join(' ') : said
+
 const usesPhonon = () => getSettings().ttsMode === 'phonon'
 
 // On-device TTS — returns a Promise that resolves when speech ends
-export function speakOnDevicePromise(text, playbackRate = 1.0) {
-  if (usesPhonon()) return speakPhonon(text, playbackRate, rest => speakBuiltInPromise(rest, playbackRate))
-  return speakBuiltInPromise(text, playbackRate)
+// said: a text, or the lines of a dialog, which Phonon reads with two voices
+export function speakOnDevicePromise(said, playbackRate = 1.0) {
+  if (usesPhonon()) return speakPhonon(said, playbackRate, rest => speakBuiltInPromise(rest, playbackRate))
+  return speakBuiltInPromise(plain(said), playbackRate)
 }
 
 // On-device TTS with the voice chosen in Settings
 // preferMale: when true, picks a male Swedish voice if available (built-in voices only)
-export function speakOnDevice(text, playbackRate = 1.0, preferMale = false) {
-  if (usesPhonon()) speakPhonon(text, playbackRate, rest => speakBuiltIn(rest, playbackRate, preferMale))
-  else speakBuiltIn(text, playbackRate, preferMale)
+export function speakOnDevice(said, playbackRate = 1.0, preferMale = false) {
+  if (usesPhonon()) speakPhonon(said, playbackRate, rest => speakBuiltIn(rest, playbackRate, preferMale))
+  else speakBuiltIn(plain(said), playbackRate, preferMale)
 }
 
 function speakBuiltInPromise(text, playbackRate) {
@@ -214,4 +229,13 @@ function pcmToWav(base64pcm) {
   new Uint8Array(buffer, 44).set(pcm)
 
   return new Blob([buffer], { type: 'audio/wav' })
+}
+
+// Lets a voice be heard before it is chosen. Rejects when Phonon cannot speak.
+export async function playSample(voice, playbackRate = 1.0) {
+  stopSpeech()
+  const speech = { stop: new AbortController(), audio: null }
+  current = speech
+  const blob = await phononBlob('Hej! Ursäkta, vet du var närmaste tunnelbanestation ligger?', voice, speech.stop.signal)
+  if (!speech.stop.signal.aborted) await play(speech, blob, playbackRate)
 }

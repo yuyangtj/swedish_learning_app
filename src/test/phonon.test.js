@@ -34,7 +34,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, headers: new Headers({ 'content-type': 'application/wasm' }), blob: async () => 'wasm' })))
   URL.createObjectURL = vi.fn(() => 'blob:x')
   URL.revokeObjectURL = vi.fn()
-  tts = { sampleRate: 10, synth: vi.fn(async () => new Float32Array(20)), synthWav: vi.fn(async text => ({ text })), dispose: vi.fn() }
+  tts = { voices: ['original'], addVoice: vi.fn(async id => { tts.voices.push(id) }), sampleRate: 10, synth: vi.fn(async () => new Float32Array(20)), synthWav: vi.fn(async text => ({ text })), dispose: vi.fn() }
   engine.load.mockReset().mockImplementation(async () => tts)
   vi.resetModules()
   phonon = await import('../lib/phonon.js')
@@ -112,9 +112,32 @@ describe('making speech', () => {
   it('does not keep audio that was cut short', async () => {
     const stop = new AbortController()
     stop.abort()
-    expect(await phonon.phononBlob('hus', stop.signal)).toBe(null)
+    expect(await phonon.phononBlob('hus', 'saga', stop.signal)).toBe(null)
     await phonon.phononBlob('hus')
     expect(tts.synthWav).toHaveBeenCalledTimes(2)
+  })
+
+  it('speaks with the chosen voice, adding it once, and keeps voices apart', async () => {
+    await phonon.phononBlob('hus', 'fredrik')
+    await phonon.phononBlob('bil', 'fredrik')
+    await phonon.phononBlob('hus', 'original')
+    expect(tts.addVoice).toHaveBeenCalledTimes(1)
+    expect(tts.synthWav.mock.calls.map(([text, { voice }]) => [text, voice]))
+      .toEqual([['hus.', 'fredrik'], ['bil.', 'fredrik'], ['hus.', 'original']])
+  })
+
+  it('has every voice stored after the import', async () => {
+    fetch.mockClear().mockRejectedValue(new Error('offline'))
+    for (const { id } of phonon.VOICES) await phonon.phononBlob('hus', id)
+    expect(tts.synthWav.mock.calls.map(([, { voice }]) => voice)).toEqual(phonon.VOICES.map(voice => voice.id))
+  })
+
+  it('uses the original voice while another cannot be had, and tries again', async () => {
+    tts.addVoice.mockRejectedValueOnce(new Error('no'))
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+    await phonon.phononBlob('hus', 'maja')
+    await phonon.phononBlob('hus', 'maja')
+    expect(tts.synthWav.mock.calls.map(([, { voice }]) => voice)).toEqual(['original', 'maja'])
   })
 
   it('splits text at sentences, not at abbreviations', () => {

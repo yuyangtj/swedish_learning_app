@@ -98,10 +98,8 @@ export default function Generate() {
   function handleListen() {
     const settings = getSettings()
     const rate = settings.playbackRate ?? 1.0
-    const text = mode === 'dialog'
-      ? dialogResult?.lines?.map(l => l.text).join(' ')
-      : result?.swedish
-    if (text) speakOnDevice(text, rate)
+    const said = mode === 'dialog' ? dialogResult?.lines : result?.swedish
+    if (said?.length) speakOnDevice(said, rate)
   }
 
   // Fetches audio for the given generated result into cache.audioBlob (no-op if already cached)
@@ -246,7 +244,7 @@ export default function Generate() {
               </div>
             </details>
           )}
-          <div className="result-hint">Person A: Kore · Person B: Puck</div>
+          <div className="result-hint">Generate Audio: Person A Kore · Person B Puck</div>
           <ResultActions
             ttsStatus={ttsStatus} saving={saving} saved={saved} saveLabel={saveLabel}
             onListen={handleListen} onGenerateAudio={handleGenerateAudio} onSave={handleSave}

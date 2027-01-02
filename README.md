@@ -39,6 +39,7 @@ Live: [swedish-learning-app.web.app](https://swedish-learning-app.web.app)
 - Bring your own Gemini API key (stored locally, never sent to any server other than Google)
 - TTS mode: the phone's built-in voice (free, offline), Phonon (a Swedish AI voice on the device, offline) or Gemini (needs a key and internet)
 - **Phonon voice** — the [model](https://huggingface.co/gradium/phonon-40m-sv) is gated and licensed CC BY-NC 4.0, so this repository and the site never include it. Accept its conditions on Hugging Face, download the four files Settings lists (about 75 MB) and import them. They stay in that browser, so each device needs its own import. Without them, or if Phonon fails, the built-in voice speaks. Settings shows how fast the voice is on the device
+- **Phonon voices** — pick one of seven for words, texts and Coach, and one for each person in a dialog, and play a sample of each. The defaults are Saga, and Fredrik and Saga in dialogs. Six come with the app, from Gradium's [voice catalog](https://huggingface.co/gradium/phonon-voices) (Apache 2.0)
 - Playback speed control (0.5× – 1.5×)
 - Auto-save generated content
 
