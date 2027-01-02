@@ -19,8 +19,9 @@ const address = name => `/__phonon/${name}`
 
 export const downloadLink = name => `${MODEL_PAGE}/resolve/main/${name}?download=true`
 
-// A phone may save a second download as "config (1).json".
-const plainName = name => name.replace(/ ?\(\d+\)(?=\.)/, '')
+// A phone may save a second download as "config (1).json", and the JSON files, which Hugging Face
+// serves as text, as "config.json.txt" or "config.txt".
+const plainName = name => name.replace(/ ?\(\d+\)(?=\.|$)/, '').replace(/(\.json)?\.txt$/, '.json')
 
 export async function voiceInstalled() {
   if (!globalThis.caches) return false

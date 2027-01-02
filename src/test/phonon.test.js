@@ -48,9 +48,9 @@ describe('importing the voice', () => {
     expect(engine.load).toHaveBeenCalledWith(expect.objectContaining({ lang: 'sv', cache: false }))
   })
 
-  it('accepts names a phone has numbered', async () => {
+  it.each(['config (1).json', 'config.json.txt', 'config.txt', 'config.json (1).txt', 'config (2).txt'])('accepts %s for config.json', async name => {
     const files = voiceFiles()
-    files[1] = file('config (1).json', '{}')
+    files[1] = file(name, '{}')
     await phonon.importVoice(files)
     expect(await phonon.voiceInstalled()).toBe(true)
   })
