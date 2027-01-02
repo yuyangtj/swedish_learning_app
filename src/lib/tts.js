@@ -236,6 +236,6 @@ export async function playSample(voice, playbackRate = 1.0) {
   stopSpeech()
   const speech = { stop: new AbortController(), audio: null }
   current = speech
-  const blob = await phononBlob('Hej! Ursäkta, vet du var närmaste tunnelbanestation ligger?', voice, speech.stop.signal)
+  const blob = await phononBlob('Hej! Ursäkta, vet du var närmaste tunnelbanestation ligger?', voice, speech.stop.signal, true)
   if (!speech.stop.signal.aborted) await play(speech, blob, playbackRate)
 }

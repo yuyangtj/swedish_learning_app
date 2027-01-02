@@ -31,7 +31,7 @@ beforeEach(async () => {
     delete: async name => stores.delete(name)
   })
   vi.stubGlobal('Response', class { constructor(body) { this.body = body } async blob() { return this.body } })
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, headers: new Headers({ 'content-type': 'application/wasm' }), blob: async () => 'wasm' })))
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, headers: new Headers({ 'content-type': 'application/wasm' }), blob: async () => new Blob(['wasm']) })))
   URL.createObjectURL = vi.fn(() => 'blob:x')
   URL.revokeObjectURL = vi.fn()
   tts = { voices: ['original'], addVoice: vi.fn(async id => { tts.voices.push(id) }), sampleRate: 10, synth: vi.fn(async () => new Float32Array(20)), synthWav: vi.fn(async text => ({ text })), dispose: vi.fn() }
@@ -87,7 +87,7 @@ describe('importing the voice', () => {
   })
 
   it('does not keep a web page in place of the engine', async () => {
-    fetch.mockResolvedValue({ ok: true, headers: new Headers({ 'content-type': 'text/html' }), blob: async () => '' })
+    fetch.mockResolvedValue({ ok: true, headers: new Headers({ 'content-type': 'text/html' }), blob: async () => new Blob(['<!doctype html>']) })
     await expect(phonon.importVoice(voiceFiles())).rejects.toThrow('could not be downloaded')
   })
 
@@ -130,6 +130,21 @@ describe('making speech', () => {
     fetch.mockClear().mockRejectedValue(new Error('offline'))
     for (const { id } of phonon.VOICES) await phonon.phononBlob('hus', id)
     expect(tts.synthWav.mock.calls.map(([, { voice }]) => voice)).toEqual(phonon.VOICES.map(voice => voice.id))
+  })
+
+  it('accepts a voice that the site labels as a web page', async () => {
+    const store = await caches.open('svenska-phonon-v1')
+    for (const { url } of await store.keys()) if (url.endsWith('.safetensors') && !url.includes('__phonon')) await store.delete(url)
+    fetch.mockClear().mockResolvedValue({ ok: true, headers: new Headers({ 'content-type': 'text/html; charset=UTF-8' }), blob: async () => new Blob(['voice']) })
+    await phonon.phononBlob('hus', 'lovisa')
+    expect(fetch).toHaveBeenCalled()
+    expect(tts.synthWav.mock.calls[0][1].voice).toBe('lovisa')
+  })
+
+  it('fails a sample instead of playing another voice', async () => {
+    tts.addVoice.mockRejectedValueOnce(new Error('no'))
+    await expect(phonon.phononBlob('hus', 'maja', undefined, true)).rejects.toThrow('could not be downloaded')
+    expect(tts.synthWav).not.toHaveBeenCalled()
   })
 
   it('uses the original voice while another cannot be had, and tries again', async () => {

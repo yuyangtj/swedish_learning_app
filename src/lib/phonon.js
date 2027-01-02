@@ -100,9 +100,11 @@ async function kept(store, url) {
   const saved = await store.match(url)
   if (saved) return saved.blob()
   const response = await fetch(url)
-  // The site answers an unknown address with its start page.
-  if (!response.ok || response.headers.get('content-type')?.includes('html')) throw new Error('The voice engine could not be downloaded.')
   const blob = await response.blob()
+  // The site answers an unknown address with its start page. Only the content tells: Firebase Hosting
+  // also labels compressed voice files as text/html.
+  const page = /^\s*<(!doctype|html)/i.test(await blob.slice(0, 100).text())
+  if (!response.ok || page) throw new Error('The voice could not be downloaded.')
   await store.put(url, new Response(blob))
   return blob
 }
@@ -110,7 +112,7 @@ async function kept(store, url) {
 const keepVoices = store => Promise.allSettled(VOICES.filter(voice => voice.url).map(voice => kept(store, voice.url)))
 
 // Resolves to the voice to speak with: the chosen one, or the original when its file cannot be had.
-async function ready(tts, id) {
+async function ready(tts, id, strict) {
   const url = VOICES.find(voice => voice.id === id)?.url
   if (!url) return 'original'
   if (tts.voices.includes(id)) return id
@@ -118,6 +120,7 @@ async function ready(tts, id) {
     await tts.addVoice(id, await kept(await caches.open(CACHE), url))
     return id
   } catch (err) {
+    if (strict) throw new Error('This voice could not be downloaded. Check your connection and try again.')
     console.warn(`Phonon voice ${id} is not available`, err)
     return 'original'
   }
@@ -185,7 +188,8 @@ export const asSentence = text => {
 export const sentences = text =>
   text.trim().split(/(?<=[.!?…]["”’)]*)\s+(?=["“”’(–-]*\s*[A-ZÅÄÖ0-9])|\n+/).filter(part => /[\p{L}\p{N}]/u.test(part))
 
-export async function phononBlob(text, voice = DEFAULT_VOICES.voice, signal) {
+// strict: fail when the chosen voice cannot be had, instead of using the original one
+export async function phononBlob(text, voice = DEFAULT_VOICES.voice, signal, strict = false) {
   const spoken = asSentence(text)
   const key = `${voice}\n${spoken}`
   const saved = recent.get(key)
@@ -195,7 +199,7 @@ export async function phononBlob(text, voice = DEFAULT_VOICES.voice, signal) {
     return saved
   }
   const tts = await model()
-  const used = await ready(tts, voice)
+  const used = await ready(tts, voice, strict)
   const blob = await tts.synthWav(spoken, { voice: used, signal })
   if (signal?.aborted) return null // may be cut short
   if (used !== voice && voice !== 'original') return blob // the chosen voice may be there next time
